@@ -1,0 +1,9 @@
+{
+  "name": "@student-job/api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": { "dev": "wrangler dev", "deploy": "wrangler deploy", "check": "tsc --noEmit --pretty false" },
+  "dependencies": { "@student-job/contracts": "workspace:*" },
+  "devDependencies": { "@cloudflare/workers-types": "latest", "typescript": "latest", "wrangler": "latest" }
+}

@@ -1,0 +1,96 @@
+"""Agente M3: heartbeat, claim e execução isolada de coleta Bronze."""
+from __future__ import annotations
+import argparse, hashlib, json, os, platform, subprocess, sys
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.request import Request, urlopen
+try:
+    from .pipeline import execute_pipeline
+except ImportError:  # permite `python student_job_agent/cli.py` nos guias locais
+    from pipeline import execute_pipeline
+
+DEFAULT_COLLECTOR_PATH = Path(__file__).resolve().parents[4] / "webscrapping" / "versao3" / "coleta_glassdoor.py"
+
+def post(url: str, token: str, payload: dict | None = None) -> dict | None:
+    request = Request(url, data=json.dumps(payload or {}).encode(), method="POST", headers={"X-Agent-Token": token, "Content-Type": "application/json"})
+    with urlopen(request, timeout=20) as response: return json.loads(response.read())["data"]
+
+def upload_bronze(url: str, token: str, claim: dict, artifact: Path, record: dict) -> dict:
+    request = Request(f"{url.rstrip('/')}/api/v1/artifacts/bronze", data=artifact.read_bytes(), method="PUT", headers={"X-Agent-Token": token, "Content-Type": "text/csv; charset=utf-8", "X-Task-Id": record["task_id"], "X-Attempt-Id": record["attempt_id"], "X-Lease-Token": claim["lease_token"], "X-Sha256": record["sha256"], "X-Row-Count": str(record["row_count"])})
+    with urlopen(request, timeout=180) as response: return json.loads(response.read())["data"]
+
+def upload_dataset_object(url: str, token: str, research_id: str, output_dir: Path, object_record: dict) -> dict:
+    artifact = output_dir / object_record["key"]
+    request = Request(f"{url.rstrip('/')}/api/v1/agents/dataset-objects", data=artifact.read_bytes(), method="PUT", headers={"X-Agent-Token": token, "Content-Type": "text/csv; charset=utf-8", "X-Research-Id": research_id, "X-Object-Path": object_record["key"], "X-Sha256": object_record["sha256"]})
+    with urlopen(request, timeout=180) as response: return json.loads(response.read())["data"]
+
+def register_datasets(url: str, token: str, output_dir: Path, manifests: list[str]) -> list[dict]:
+    """Envia objetos, reescreve suas chaves R2 e registra snapshots em ordem."""
+    registered: dict[str, str] = {}; results: list[dict] = []
+    for manifest_path in manifests:
+        document = json.loads(Path(manifest_path).read_text(encoding="utf-8")); research_id = document["research_id"]
+        uploaded = []
+        for item in document["objects"]:
+            response = upload_dataset_object(url, token, research_id, output_dir, item)
+            uploaded.append({**item, "key": response["object_key"], "bytes": response["byte_size"]})
+        document["objects"] = uploaded
+        # Gold consumes the curated Silver snapshot registered in this same run.
+        inputs = [registered["jobs_curated"]] if document["layer"] == "gold" and "jobs_curated" in registered else []
+        payload = {"layer": document["layer"], "dataset_name": document["dataset_name"], "manifest": document, "input_version_ids": inputs, "quality_checks": document.get("quality_checks", [])}
+        registered_dataset = post(f"{url.rstrip('/')}/api/v1/agents/datasets", token, payload)
+        registered[document["dataset_name"]] = registered_dataset["id"]; results.append(registered_dataset)
+    return results
+
+def run_collect_task(claim: dict, args: argparse.Namespace) -> None:
+    """Executa uma combinação keyword × UF e cria manifesto recuperável local."""
+    task = claim["task"]
+    if task["type"] != "collect.glassdoor": raise RuntimeError(f"tipo não suportado: {task['type']}")
+    payload = task["payload"]; collector = Path(args.collector_path).expanduser().resolve()
+    if not collector.is_file(): raise FileNotFoundError(f"coletor não encontrado: {collector}")
+    settings = payload["collection_settings"]
+    command = [sys.executable, str(collector), "--keyword", payload["keyword"], "--ufs", payload["uf"], "--run-id", task["id"], "--perfil", args.profile, "--sem-enriquecer", "--assume-logged-in", "--max-vagas-por-busca", str(settings["max_jobs_per_search"]), "--max-pausa", str(settings["max_pause_seconds"]), "--timeout-operacao", str(max(30, settings["operation_timeout_seconds"]))]
+    subprocess.run(command, cwd=collector.parent, check=True)
+    bronze = collector.parent / "data" / "runs" / task["id"] / "bronze"; files = list(bronze.glob("*.csv"))
+    if len(files) != 1: raise RuntimeError(f"esperava um CSV Bronze em {bronze}; encontrados {len(files)}")
+    artifact = files[0]
+    record = {"schema_version": "1.0", "kind": "bronze.collection_artifact", "task_id": task["id"], "attempt_id": claim["attempt_id"], "research_id": task["research_id"], "pipeline_run_id": task["pipeline_run_id"], "keyword": payload["keyword"], "uf": payload["uf"], "path": str(artifact), "sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(), "byte_size": artifact.stat().st_size, "row_count": max(0, len(artifact.read_text(encoding="utf-8").splitlines()) - 1), "created_at": datetime.now(timezone.utc).isoformat()}
+    manifest = artifact.with_suffix(".manifest.json"); manifest.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+    accepted = upload_bronze(args.api_url, args.token, claim, artifact, record)
+    print(json.dumps({"status": "accepted", "artifact": accepted, "manifest": str(manifest)}, ensure_ascii=False))
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--api-url", default=os.getenv("STUDENT_JOB_API_URL"))
+    parser.add_argument("--token", default=os.getenv("STUDENT_JOB_AGENT_TOKEN"))
+    parser.add_argument("--machine-name", default=platform.node())
+    parser.add_argument("--agent-version", default="0.1.0")
+    parser.add_argument("--slots", type=int, default=4)
+    parser.add_argument("--collector-path", default=os.getenv("STUDENT_JOB_COLLECTOR_PATH", str(DEFAULT_COLLECTOR_PATH)))
+    parser.add_argument("--profile", default=os.getenv("STUDENT_JOB_CHROME_PROFILE", "chrome-profile-agent"))
+    parser.add_argument("--input-dir", type=Path, help="Diretório com CSVs Bronze para o comando transform")
+    parser.add_argument("--output-dir", type=Path, help="Destino dos datasets Silver/Gold")
+    parser.add_argument("--research-id", help="UUID da pesquisa para o comando transform")
+    parser.add_argument("--pipeline-run-id", default=None, help="Identificador reprodutível da execução local")
+    parser.add_argument("--rules", type=Path, help="JSON versionado com tech_terms, blacklist_terms e skills")
+    parser.add_argument("--register", action="store_true", help="Após transformar, envia objetos ao R2 e registra snapshots")
+    parser.add_argument("command", choices=("heartbeat", "claim", "run", "transform"), nargs="?", default="heartbeat")
+    args = parser.parse_args()
+    if args.command == "transform":
+        if not args.input_dir or not args.output_dir or not args.research_id: parser.error("transform exige --input-dir, --output-dir e --research-id")
+        result = execute_pipeline(args.input_dir.resolve(), args.output_dir.resolve(), args.research_id, args.pipeline_run_id or f"local-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}", args.rules.resolve() if args.rules else None)
+        if args.register:
+            if not args.api_url or not args.token: parser.error("--register exige --api-url/--token ou STUDENT_JOB_*")
+            result["registered_datasets"] = register_datasets(args.api_url, args.token, args.output_dir.resolve(), result["manifests"])
+        print(json.dumps(result, ensure_ascii=False, indent=2)); return
+    if not args.api_url or not args.token: parser.error("defina --api-url/--token ou variáveis STUDENT_JOB_*")
+    base_url = args.api_url.rstrip("/")
+    heartbeat = post(f"{base_url}/api/v1/agents/heartbeat", args.token, {"machine_name": args.machine_name, "agent_version": args.agent_version, "capabilities": ["collect"], "max_scraping_slots": args.slots})
+    if args.command == "heartbeat":
+        print(json.dumps(heartbeat, ensure_ascii=False))
+        return
+    claim = post(f"{base_url}/api/v1/agents/claims/next", args.token)
+    if args.command == "claim" or not claim:
+        print(json.dumps(claim or {"message": "Nenhuma tarefa disponível"}, ensure_ascii=False)); return
+    run_collect_task(claim, args)
+
+if __name__ == "__main__": main()

@@ -1,0 +1,26 @@
+export const SCHEMA_VERSION = "1.0" as const;
+export type ResearchStatus = "draft" | "ready" | "collecting" | "processing" | "awaiting_review" | "published" | "paused" | "failed" | "archived";
+export type TaskStatus = "pending" | "leased" | "running" | "uploading" | "validating" | "succeeded" | "retryable" | "failed" | "blocked" | "cancelled";
+export type ArtifactStatus = "pending" | "accepted" | "rejected" | "quarantined";
+export interface Research { id: string; slug: string; title: string; status: ResearchStatus; created_at: string; }
+export interface ResearchCreateInput { slug: string; title: string; source?: "glassdoor"; }
+export interface CollectionSettings { max_jobs_per_search: number; max_pause_seconds: number; operation_timeout_seconds: number; }
+export interface ResearchConfig { id: string; research_id: string; config_version: number; source: "glassdoor"; keywords: string[]; ufs: string[]; collection_settings: CollectionSettings; config_hash: string; created_at: string; }
+export interface ResearchConfigCreateInput { keywords: string[]; ufs: string[]; source?: "glassdoor"; collection_settings?: Partial<CollectionSettings>; }
+export interface ResearchPlan { research_id: string; config_version: number; source: "glassdoor"; keywords: string[]; ufs: string[]; collection_settings: CollectionSettings; expected_collect_tasks: number; }
+export interface CollectTaskPayload { keyword: string; uf: string; source: "glassdoor"; config_version: number; collection_settings: CollectionSettings; }
+export interface Task<T = Record<string, unknown>> { id: string; research_id: string; pipeline_run_id: string; type: string; payload: T; status: TaskStatus; idempotency_key: string; }
+export interface CollectionRun { pipeline_run_id: string; research_id: string; config_version: number; task_count: number; }
+export interface AgentProvisionInput { machine_name: string; agent_version: string; capabilities?: string[]; max_scraping_slots?: number; }
+export interface AgentProvisioned { agent_id: string; machine_id: string; token: string; }
+export interface AgentHeartbeatInput { machine_name: string; agent_version?: string; capabilities?: string[]; max_scraping_slots?: number; }
+export interface ClaimedTask { task: Task<CollectTaskPayload>; attempt_id: string; lease_token: string; lease_expires_at: string; }
+export interface BronzeUploadInput { task_id: string; attempt_id: string; lease_token: string; sha256: string; byte_size: number; row_count: number; schema_version: typeof SCHEMA_VERSION; }
+export interface BronzeArtifact { id: string; object_key: string; status: ArtifactStatus; }
+export type DatasetLayer = "silver" | "gold";
+export type DatasetStatus = "building" | "validated" | "approved" | "published" | "rejected" | "superseded";
+export interface DatasetVersion { id: string; research_id: string; layer: DatasetLayer; dataset_name: string; version: number; manifest_key: string; status: DatasetStatus; pipeline_run_id: string | null; metadata: Record<string, unknown>; created_at: string; }
+export interface QualityCheck { check_code: string; severity: "info" | "warning" | "blocking"; status: "passed" | "failed" | "waived"; observed?: Record<string, unknown>; threshold?: Record<string, unknown>; }
+export interface DatasetRegisterInput { layer: DatasetLayer; dataset_name: string; manifest: ArtifactManifest; input_version_ids: string[]; quality_checks: QualityCheck[]; }
+export interface Publication { id: string; research_id: string; gold_version_id: string; approved_by: string; published_at: string; superseded_at: string | null; }
+export interface ArtifactManifest { schema_version: typeof SCHEMA_VERSION; research_id: string; dataset_version_id: string; dataset_name: string; layer: "bronze" | "silver" | "gold"; pipeline_run_id: string; row_count: number; objects: Array<{ key: string; sha256: string; bytes: number }>; created_at: string; }

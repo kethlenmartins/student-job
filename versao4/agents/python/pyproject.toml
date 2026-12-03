@@ -1,0 +1,8 @@
+[project]
+name = "student-job-agent"
+version = "0.1.0"
+requires-python = ">=3.10"
+description = "Agente local do Student Job V4"
+
+[project.scripts]
+student-job-agent = "student_job_agent.cli:main"

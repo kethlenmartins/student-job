@@ -1,0 +1,29 @@
+import csv
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from student_job_agent.pipeline import execute_pipeline
+
+
+class PipelineTest(unittest.TestCase):
+    def test_deduplicates_and_writes_gold_manifests(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); bronze = root / "bronze"; bronze.mkdir()
+            fields = ["Palavra-chave", "UF buscada", "Local buscado", "Funcao", "Localização", "Empresa", "Data de Publicacao", "Skills Necessarias", "Média Salarial", "URL"]
+            with (bronze / "cards.csv").open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=fields); writer.writeheader()
+                writer.writerow({"Palavra-chave": "python", "UF buscada": "SP", "Local buscado": "São Paulo", "Funcao": "Desenvolvedor Python", "Localização": "São Paulo", "Empresa": "Acme", "Data de Publicacao": "hoje", "Skills Necessarias": "Python e SQL", "Média Salarial": "NF", "URL": "https://example.test/job?jobListingId=42"})
+                writer.writerow({"Palavra-chave": "dev", "UF buscada": "SP", "Local buscado": "São Paulo", "Funcao": "Desenvolvedor Python", "Localização": "São Paulo", "Empresa": "Acme", "Data de Publicacao": "hoje", "Skills Necessarias": "NF", "Média Salarial": "NF", "URL": "https://example.test/job?jobListingId=42"})
+            result = execute_pipeline(bronze, root / "out", "11111111-1111-1111-1111-111111111111", "test-run")
+            self.assertEqual(result["observations"], 2)
+            self.assertEqual(result["unique_jobs"], 1)
+            self.assertEqual(result["tech_jobs"], 1)
+            manifests = [Path(path) for path in result["manifests"]]
+            self.assertTrue(any("gold" in path.as_posix() for path in manifests))
+            self.assertTrue(all(json.loads(path.read_text())["objects"] for path in manifests))
+
+
+if __name__ == "__main__":
+    unittest.main()

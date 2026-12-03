@@ -1,0 +1,11 @@
+name = "student-job-api-dev"
+main = "src/index.ts"
+compatibility_date = "2026-11-18"
+
+[vars]
+ALLOWED_ORIGIN = "http://localhost:5173"
+
+# Crie o bucket privado por ambiente antes do deploy.
+[[r2_buckets]]
+binding = "ARTIFACTS"
+bucket_name = "student-job-dev-artifacts"
