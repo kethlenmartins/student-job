@@ -1,0 +1,12 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { CollectionSettings } from "@student-job/contracts";
+import { apiBase } from "../../app/env";
+import { useAuth } from "../auth/auth-provider";
+import { researchApi } from "./api";
+import { researchKeys } from "./keys";
+export function useResearchApi() { const { session } = useAuth(); if (!session) throw new Error("Sessão ausente"); return researchApi(apiBase, session.access_token); }
+export function useResearches() { const client = useResearchApi(); return useQuery({ queryKey: researchKeys.all, queryFn: client.list }); }
+export function useDatasets(id?: string) { const client = useResearchApi(); return useQuery({ queryKey: researchKeys.datasets(id ?? ""), queryFn: () => client.datasets(id ?? ""), enabled: Boolean(id) }); }
+export function useResearchDetail(id?: string) { const client = useResearchApi(); return { config: useQuery({ queryKey: researchKeys.config(id ?? ""), queryFn: () => client.config(id ?? ""), enabled: Boolean(id) }), plan: useQuery({ queryKey: researchKeys.plan(id ?? ""), queryFn: () => client.plan(id ?? ""), enabled: Boolean(id) }) }; }
+export function useResearchMutations() { const client = useResearchApi(); const cache = useQueryClient(); const invalidate = async (id?: string) => { await cache.invalidateQueries({ queryKey: researchKeys.all }); if (id) await Promise.all([cache.invalidateQueries({ queryKey: researchKeys.config(id) }), cache.invalidateQueries({ queryKey: researchKeys.plan(id) }), cache.invalidateQueries({ queryKey: researchKeys.datasets(id) })]); };
+ return { create: useMutation({ mutationFn: ({ title, slug }: { title: string; slug: string }) => client.create(title, slug), onSuccess: () => invalidate() }), saveConfig: useMutation({ mutationFn: ({ id, input }: { id: string; input: { keywords: string[]; ufs: string[]; collection_settings: CollectionSettings } }) => client.saveConfig(id, input), onSuccess: (_, v) => invalidate(v.id) }), prepare: useMutation({ mutationFn: (id: string) => client.prepare(id), onSuccess: (_, id) => invalidate(id) }), start: useMutation({ mutationFn: (id: string) => client.start(id), onSuccess: (_, id) => invalidate(id) }), govern: useMutation({ mutationFn: ({ researchId, datasetId, action }: { researchId: string; datasetId: string; action: "approve" | "publish" }) => client.govern(researchId, datasetId, action), onSuccess: (_, v) => invalidate(v.researchId) }) }; }

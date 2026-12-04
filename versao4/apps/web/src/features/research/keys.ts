@@ -1,0 +1,1 @@
+export const researchKeys = { all: ["researches"] as const, detail: (id: string) => ["researches", id] as const, config: (id: string) => ["researches", id, "config"] as const, plan: (id: string) => ["researches", id, "plan"] as const, datasets: (id: string) => ["researches", id, "datasets"] as const };

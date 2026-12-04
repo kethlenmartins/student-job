@@ -5,9 +5,15 @@ import unittest
 from pathlib import Path
 
 from student_job_agent.pipeline import execute_pipeline
+from student_job_agent.metrics import percentile, validate_share
 
 
 class PipelineTest(unittest.TestCase):
+    def test_metric_math_is_deterministic(self) -> None:
+        self.assertEqual(percentile([10, 20, 30, 40], .5), 25)
+        self.assertEqual(percentile([], .5), None)
+        self.assertTrue(validate_share(2, 4, .5))
+        self.assertFalse(validate_share(2, 4, .4))
     def test_deduplicates_and_writes_gold_manifests(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); bronze = root / "bronze"; bronze.mkdir()

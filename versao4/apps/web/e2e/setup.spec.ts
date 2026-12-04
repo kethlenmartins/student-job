@@ -1,0 +1,2 @@
+import { expect, test } from "@playwright/test";
+for (const [name, width] of [["desktop", 1440], ["laptop", 1024], ["tablet", 768], ["mobile", 390], ["narrow", 320]] as const) test(`setup screen is usable at ${name}`, async ({ page }) => { await page.setViewportSize({ width, height: 900 }); await page.goto("/"); await expect(page.getByText("Conecte o ambiente de desenvolvimento")).toBeVisible(); await expect(page.locator("body")).toHaveScreenshot(`setup-${name}.png`, { fullPage: true }); });
