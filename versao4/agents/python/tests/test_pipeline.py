@@ -6,6 +6,7 @@ from pathlib import Path
 
 from student_job_agent.pipeline import execute_pipeline
 from student_job_agent.metrics import percentile, validate_share
+from student_job_agent.criteria import snapshot
 
 
 class PipelineTest(unittest.TestCase):
@@ -14,6 +15,16 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(percentile([], .5), None)
         self.assertTrue(validate_share(2, 4, .5))
         self.assertFalse(validate_share(2, 4, .4))
+
+    def test_pipeline_accepts_versioned_v3_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); bronze = root / "bronze"; bronze.mkdir()
+            fields = ["Palavra-chave", "UF buscada", "Local buscado", "Funcao", "Localização", "Empresa", "Data de Publicacao", "Skills Necessarias", "Média Salarial", "URL"]
+            with (bronze / "cards.csv").open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=fields); writer.writeheader(); writer.writerow({"Funcao": "Desenvolvedor Junior", "Localização": "São Paulo", "Skills Necessarias": "Python e machine learning", "Média Salarial": "NF", "URL": "https://example.test/job?jobListingId=99"})
+            workbook = Path(__file__).parents[4] / "webscrapping/versao3/criterios-2026.xlsx"; criteria = snapshot(workbook, root / "criteria")
+            result = execute_pipeline(bronze, root / "out", "11111111-1111-1111-1111-111111111111", "snapshot-run", criteria_snapshot=criteria)
+            self.assertTrue(result["manifests"])
     def test_deduplicates_and_writes_gold_manifests(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp); bronze = root / "bronze"; bronze.mkdir()

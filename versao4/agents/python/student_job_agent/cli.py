@@ -6,8 +6,10 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 try:
     from .pipeline import execute_pipeline
+    from .criteria import snapshot
 except ImportError:  # permite `python student_job_agent/cli.py` nos guias locais
     from pipeline import execute_pipeline
+    from criteria import snapshot
 
 DEFAULT_COLLECTOR_PATH = Path(__file__).resolve().parents[4] / "webscrapping" / "versao3" / "coleta_glassdoor.py"
 
@@ -72,12 +74,19 @@ def main() -> None:
     parser.add_argument("--research-id", help="UUID da pesquisa para o comando transform")
     parser.add_argument("--pipeline-run-id", default=None, help="Identificador reprodutível da execução local")
     parser.add_argument("--rules", type=Path, help="JSON versionado com tech_terms, blacklist_terms e skills")
+    parser.add_argument("--criteria-workbook", type=Path, help="Planilha V3 para converter em snapshot JSON")
+    parser.add_argument("--criteria-version", default="v3-2026", help="Versão declarada do snapshot de critérios")
+    parser.add_argument("--criteria-snapshot", type=Path, help="Snapshot JSON V3 para o comando transform")
     parser.add_argument("--register", action="store_true", help="Após transformar, envia objetos ao R2 e registra snapshots")
-    parser.add_argument("command", choices=("heartbeat", "claim", "run", "transform"), nargs="?", default="heartbeat")
+    parser.add_argument("command", choices=("heartbeat", "claim", "run", "transform", "snapshot-criteria"), nargs="?", default="heartbeat")
     args = parser.parse_args()
+    if args.command == "snapshot-criteria":
+        if not args.criteria_workbook or not args.output_dir: parser.error("snapshot-criteria exige --criteria-workbook e --output-dir")
+        result = snapshot(args.criteria_workbook.resolve(), args.output_dir.resolve(), args.criteria_version)
+        print(json.dumps({"snapshot": str(result), "manifest": str(args.output_dir.resolve() / "criteria_manifest.json")}, ensure_ascii=False)); return
     if args.command == "transform":
         if not args.input_dir or not args.output_dir or not args.research_id: parser.error("transform exige --input-dir, --output-dir e --research-id")
-        result = execute_pipeline(args.input_dir.resolve(), args.output_dir.resolve(), args.research_id, args.pipeline_run_id or f"local-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}", args.rules.resolve() if args.rules else None)
+        result = execute_pipeline(args.input_dir.resolve(), args.output_dir.resolve(), args.research_id, args.pipeline_run_id or f"local-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}", args.rules.resolve() if args.rules else None, args.criteria_snapshot.resolve() if args.criteria_snapshot else None)
         if args.register:
             if not args.api_url or not args.token: parser.error("--register exige --api-url/--token ou STUDENT_JOB_*")
             result["registered_datasets"] = register_datasets(args.api_url, args.token, args.output_dir.resolve(), result["manifests"])
