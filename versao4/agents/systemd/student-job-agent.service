@@ -1,0 +1,18 @@
+[Unit]
+Description=Student Job local task executor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/student-job/agent.env
+WorkingDirectory=%h/student-job/versao4/agents/python
+ExecStart=%h/student-job/versao4/agents/python/.venv/bin/student-job-agent --machine-name coletor-01 --profile ${STUDENT_JOB_CHROME_PROFILE} --poll-seconds 15 run
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

@@ -1,6 +1,6 @@
 """Agente M3: heartbeat, claim e execução isolada de coleta Bronze."""
 from __future__ import annotations
-import argparse, hashlib, json, os, platform, subprocess, sys
+import argparse, hashlib, json, os, platform, subprocess, sys, time, signal
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -107,6 +107,7 @@ def main() -> None:
     parser.add_argument("--enrichment-results", type=Path, help="JSON de resultados aceitos para consolidação Silver")
     parser.add_argument("--capabilities", default=os.getenv("STUDENT_JOB_AGENT_CAPABILITIES", "collect,enrich"), help="Capabilities separadas por vírgula")
     parser.add_argument("--enrichment-mock-file", type=Path, help="Mapa JSON URL → descrição para execução segura/testes")
+    parser.add_argument("--poll-seconds", type=int, default=15, help="Intervalo entre consultas da fila no modo run contínuo")
     parser.add_argument("--register", action="store_true", help="Após transformar, envia objetos ao R2 e registra snapshots")
     parser.add_argument("command", choices=("heartbeat", "claim", "run", "transform", "snapshot-criteria"), nargs="?", default="heartbeat")
     args = parser.parse_args()
@@ -127,15 +128,38 @@ def main() -> None:
     if not args.api_url or not args.token: parser.error("defina --api-url/--token ou variáveis STUDENT_JOB_*")
     base_url = args.api_url.rstrip("/")
     capabilities=[value.strip() for value in args.capabilities.split(",") if value.strip()]
-    heartbeat = post(f"{base_url}/api/v1/agents/heartbeat", args.token, {"machine_name": args.machine_name, "agent_version": args.agent_version, "capabilities": capabilities, "max_scraping_slots": args.slots})
+    def heartbeat() -> dict:
+        return post(f"{base_url}/api/v1/agents/heartbeat", args.token, {"machine_name": args.machine_name, "agent_version": args.agent_version, "capabilities": capabilities, "max_scraping_slots": args.slots}) or {}
     if args.command == "heartbeat":
-        print(json.dumps(heartbeat, ensure_ascii=False))
+        print(json.dumps(heartbeat(), ensure_ascii=False))
         return
-    claim = post(f"{base_url}/api/v1/agents/claims/next", args.token)
-    if args.command == "claim" or not claim:
+    if args.command == "claim":
+        heartbeat(); claim = post(f"{base_url}/api/v1/agents/claims/next", args.token)
         print(json.dumps(claim or {"message": "Nenhuma tarefa disponível"}, ensure_ascii=False)); return
-    if claim["task"]["type"] == "collect.glassdoor": run_collect_task(claim, args)
-    elif claim["task"]["type"] == "enrich.glassdoor": run_enrich_task(claim, args)
-    else: raise RuntimeError(f"tipo de tarefa desconhecido: {claim['task']['type']}")
+    if args.poll_seconds < 2: parser.error("--poll-seconds deve ser pelo menos 2")
+    stopping = False
+    active_child: subprocess.Popen | None = None
+    def stop(_signal: int, _frame: object) -> None:
+        nonlocal stopping
+        stopping = True
+        if active_child and active_child.poll() is None:
+            active_child.terminate()
+    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGTERM, stop)
+    print(f"Agente ativo em {base_url}; capabilities={','.join(capabilities)}; polling={args.poll_seconds}s", flush=True)
+    while not stopping:
+        try:
+            heartbeat()
+            claim = post(f"{base_url}/api/v1/agents/claims/next", args.token)
+            if not claim:
+                time.sleep(args.poll_seconds); continue
+            task_type=claim["task"]["type"]
+            if task_type == "collect.glassdoor": run_collect_task(claim, args)
+            elif task_type == "enrich.glassdoor": run_enrich_task(claim, args)
+            else: print(f"Tipo de tarefa não suportado: {task_type}", file=sys.stderr, flush=True)
+        except Exception as error:
+            print(f"Falha recuperável no ciclo do agente ({type(error).__name__}); nova tentativa em {args.poll_seconds}s", file=sys.stderr, flush=True)
+            time.sleep(args.poll_seconds)
+    print("Encerramento solicitado; agente finalizado.", flush=True)
 
 if __name__ == "__main__": main()
