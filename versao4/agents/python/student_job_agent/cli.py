@@ -7,9 +7,11 @@ from urllib.request import Request, urlopen
 try:
     from .pipeline import execute_pipeline
     from .criteria import snapshot
+    from .enrichment import EnrichmentResult, EnrichmentTask, execute
 except ImportError:  # permite `python student_job_agent/cli.py` nos guias locais
     from pipeline import execute_pipeline
     from criteria import snapshot
+    from enrichment import EnrichmentResult, EnrichmentTask, execute
 
 DEFAULT_COLLECTOR_PATH = Path(__file__).resolve().parents[4] / "webscrapping" / "versao3" / "coleta_glassdoor.py"
 
@@ -60,6 +62,31 @@ def run_collect_task(claim: dict, args: argparse.Namespace) -> None:
     accepted = upload_bronze(args.api_url, args.token, claim, artifact, record)
     print(json.dumps({"status": "accepted", "artifact": accepted, "manifest": str(manifest)}, ensure_ascii=False))
 
+def run_enrich_task(claim: dict, args: argparse.Namespace) -> None:
+    """Executa um lote enrich.glassdoor; o adaptador de navegador é injetável nos testes.
+
+    A CLI não dispara scraping durante testes: ``--enrichment-mock-file`` fornece
+    um mapa URL → descrição. Em produção, a ausência de um adapter explícito falha
+    de forma recuperável em vez de simular resultado.
+    """
+    task=claim["task"]
+    if task["type"] != "enrich.glassdoor": raise RuntimeError(f"tipo não suportado: {task['type']}")
+    payload=task["payload"]
+    mocked={}
+    if args.enrichment_mock_file:
+        mocked=json.loads(args.enrichment_mock_file.read_text(encoding="utf-8"))
+        if not isinstance(mocked,dict): raise ValueError("--enrichment-mock-file deve conter um objeto URL → descrição")
+    def fetch(url:str)->str:
+        if url in mocked: return str(mocked[url])
+        raise RuntimeError("enrichment_adapter_not_configured")
+    jobs=payload["jobs"]
+    tasks=[EnrichmentTask(str(job["job_id"]),task["research_id"],job.get("source_url")) for job in jobs if not job.get("description_text")]
+    cached=[{"job_id":str(job["job_id"]),"status":"skipped"} for job in jobs if job.get("description_text")]
+    results=execute(tasks,fetch,max_attempts=1)
+    body={"task_id":task["id"],"attempt_id":claim["attempt_id"],"lease_token":claim["lease_token"],"silver_version_id":payload["silver_version_id"],"criteria_version":payload["criteria_version"],"results":cached+[{"job_id":row.job_id,"status":row.status,"description_text":row.description_text,"error_code":row.error_code} for row in results]}
+    accepted=post(f"{args.api_url.rstrip('/')}/api/v1/agents/enrichment-results",args.token,body)
+    print(json.dumps({"status":"accepted","result":accepted,"jobs":len(body["results"])},ensure_ascii=False))
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--api-url", default=os.getenv("STUDENT_JOB_API_URL"))
@@ -77,6 +104,9 @@ def main() -> None:
     parser.add_argument("--criteria-workbook", type=Path, help="Planilha V3 para converter em snapshot JSON")
     parser.add_argument("--criteria-version", default="v3-2026", help="Versão declarada do snapshot de critérios")
     parser.add_argument("--criteria-snapshot", type=Path, help="Snapshot JSON V3 para o comando transform")
+    parser.add_argument("--enrichment-results", type=Path, help="JSON de resultados aceitos para consolidação Silver")
+    parser.add_argument("--capabilities", default=os.getenv("STUDENT_JOB_AGENT_CAPABILITIES", "collect,enrich"), help="Capabilities separadas por vírgula")
+    parser.add_argument("--enrichment-mock-file", type=Path, help="Mapa JSON URL → descrição para execução segura/testes")
     parser.add_argument("--register", action="store_true", help="Após transformar, envia objetos ao R2 e registra snapshots")
     parser.add_argument("command", choices=("heartbeat", "claim", "run", "transform", "snapshot-criteria"), nargs="?", default="heartbeat")
     args = parser.parse_args()
@@ -86,20 +116,26 @@ def main() -> None:
         print(json.dumps({"snapshot": str(result), "manifest": str(args.output_dir.resolve() / "criteria_manifest.json")}, ensure_ascii=False)); return
     if args.command == "transform":
         if not args.input_dir or not args.output_dir or not args.research_id: parser.error("transform exige --input-dir, --output-dir e --research-id")
-        result = execute_pipeline(args.input_dir.resolve(), args.output_dir.resolve(), args.research_id, args.pipeline_run_id or f"local-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}", args.rules.resolve() if args.rules else None, args.criteria_snapshot.resolve() if args.criteria_snapshot else None)
+        accepted=[]
+        if args.enrichment_results:
+            accepted=[EnrichmentResult(**row) for row in json.loads(args.enrichment_results.read_text(encoding="utf-8"))]
+        result = execute_pipeline(args.input_dir.resolve(), args.output_dir.resolve(), args.research_id, args.pipeline_run_id or f"local-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}", args.rules.resolve() if args.rules else None, args.criteria_snapshot.resolve() if args.criteria_snapshot else None, accepted)
         if args.register:
             if not args.api_url or not args.token: parser.error("--register exige --api-url/--token ou STUDENT_JOB_*")
             result["registered_datasets"] = register_datasets(args.api_url, args.token, args.output_dir.resolve(), result["manifests"])
         print(json.dumps(result, ensure_ascii=False, indent=2)); return
     if not args.api_url or not args.token: parser.error("defina --api-url/--token ou variáveis STUDENT_JOB_*")
     base_url = args.api_url.rstrip("/")
-    heartbeat = post(f"{base_url}/api/v1/agents/heartbeat", args.token, {"machine_name": args.machine_name, "agent_version": args.agent_version, "capabilities": ["collect"], "max_scraping_slots": args.slots})
+    capabilities=[value.strip() for value in args.capabilities.split(",") if value.strip()]
+    heartbeat = post(f"{base_url}/api/v1/agents/heartbeat", args.token, {"machine_name": args.machine_name, "agent_version": args.agent_version, "capabilities": capabilities, "max_scraping_slots": args.slots})
     if args.command == "heartbeat":
         print(json.dumps(heartbeat, ensure_ascii=False))
         return
     claim = post(f"{base_url}/api/v1/agents/claims/next", args.token)
     if args.command == "claim" or not claim:
         print(json.dumps(claim or {"message": "Nenhuma tarefa disponível"}, ensure_ascii=False)); return
-    run_collect_task(claim, args)
+    if claim["task"]["type"] == "collect.glassdoor": run_collect_task(claim, args)
+    elif claim["task"]["type"] == "enrich.glassdoor": run_enrich_task(claim, args)
+    else: raise RuntimeError(f"tipo de tarefa desconhecido: {claim['task']['type']}")
 
 if __name__ == "__main__": main()

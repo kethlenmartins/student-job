@@ -30,11 +30,15 @@ def location(value:object, description:object, criteria:dict[str,Any])->tuple[st
         if re.search(r"(?:100\s*%\s*remoto|modelo\s+(?:de\s+trabalho\s+)?remoto|vaga\s+remota|fully\s+remote)",desc,re.I):kind="remoto"
         elif re.search(r"(?:modelo\s+(?:de\s+trabalho\s+)?h[íi]brid|trabalho\s+h[íi]brid|vaga\s+h[íi]brid)",desc,re.I):kind="hibrido"
     return city,state,kind
-def salary(raw:object,criteria:dict[str,Any])->dict[str,str]:
+def salary(raw:object,criteria:dict[str,Any])->dict[str,str|float|None]:
     value=str(raw or "").strip()
-    if not value:return {"salary_normalized":"n/e","salary_band":"n/e"}
+    if not value:return {"salary_normalized":"n/e","salary_band":"n/e","salary_month_min":None,"salary_month_average":None,"salary_month_max":None,"salary_unit":None}
     row=next((r for r in criteria["sheets"]["salario"] if r.get("Salario")==value),None)
-    return {"salary_normalized": value if row else "n/f", "salary_band":row.get("faixa","n/f") if row else "n/f"}
+    if not row:return {"salary_normalized":"n/f","salary_band":"n/f","salary_month_min":None,"salary_month_average":None,"salary_month_max":None,"salary_unit":None}
+    def number(name:str)->float|None:
+        try:return float(str(row.get(name,"")).replace(",","."))
+        except ValueError:return None
+    return {"salary_normalized": value, "salary_band":row.get("faixa","n/f"), "salary_month_min":number("mês mín"), "salary_month_average":number("mês média"), "salary_month_max":number("mês máx"), "salary_unit":"BRL/month"}
 def skills(text:object,criteria:dict[str,Any])->list[dict[str,str]]:
     source=normalize(text); found=[]
     for row in criteria["sheets"]["skills"]:

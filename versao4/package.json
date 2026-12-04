@@ -6,6 +6,8 @@
   "scripts": {
     "dev:web": "pnpm --filter @student-job/web dev",
     "dev:api": "pnpm --filter @student-job/api dev",
-    "check": "pnpm --recursive run check"
+    "check": "pnpm --recursive run check",
+    "analytics:catalog": "PYTHONPATH=agents/python python3 -m student_job_agent.export_metrics_catalog --output packages/contracts/src/analytics-catalog.ts",
+    "analytics:catalog:check": "PYTHONPATH=agents/python python3 -m student_job_agent.export_metrics_catalog --output packages/contracts/src/analytics-catalog.ts --check"
   }
 }

@@ -14,7 +14,7 @@ import { analyticsApi } from "./analytics-api";
 export function IntelligenceHome() {
   const researches = useResearches(); const [id, setId] = useState("");
   const research = researches.data?.find((item) => item.id === id) ?? researches.data?.[0];
-  const datasets = useDatasets(research?.id); const mutations = useResearchMutations(); const { session } = useAuth(); const overview = useQuery({ queryKey: ["analytics", "MKT-01", research?.id], queryFn: () => analyticsApi(apiBase, session!.access_token).query("MKT-01", research!.id), enabled: Boolean(session && research) });
+  const datasets = useDatasets(research?.id); const mutations = useResearchMutations(); const { session } = useAuth(); const overviewVersion=(datasets.data??[]).find((dataset)=>dataset.layer==="gold"&&dataset.dataset_name==="market_overview"); const overview = useQuery({ queryKey: ["analytics", "MKT-01", research?.id,overviewVersion?.id], queryFn: () => analyticsApi(apiBase, session!.access_token).query("MKT-01", research!.id,overviewVersion!.id), enabled: Boolean(session && research && overviewVersion) });
   if (researches.isLoading) return <LoadingState label="Carregando pesquisas"/>;
   if (researches.isError) return <ErrorState title="Não foi possível carregar a curadoria"/>;
   return <>

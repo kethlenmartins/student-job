@@ -43,3 +43,25 @@ def consolidate(results:Iterable[EnrichmentResult])->dict[str,EnrichmentResult]:
         if old and old.status=="succeeded": continue
         if not old or result.attempt>=old.attempt: final[result.job_id]=result
     return final
+
+def batches(jobs:Iterable[dict], size:int=25)->list[list[dict]]:
+    """Planejamento determinístico usado pelo adaptador do control plane.
+
+    Descrições válidas não entram na fila; assim o replanejamento é estável e
+    não reenriquece vagas já atendidas.
+    """
+    if not 1 <= size <= 100: raise ValueError("batch size must be between 1 and 100")
+    pending=sorted((job for job in jobs if not (job.get("description_text") or job.get("description_raw"))),key=lambda job:str(job["job_id"]))
+    return [pending[index:index+size] for index in range(0,len(pending),size)]
+
+def merge_descriptions(jobs:Iterable[dict], results:Iterable[EnrichmentResult])->list[dict]:
+    """Consolidação Silver determinística, preservando descrição pré-existente."""
+    accepted=consolidate(results); merged=[]
+    for job in jobs:
+        row=dict(job); existing=row.get("description_text") or row.get("description_raw")
+        result=accepted.get(str(row["job_id"]))
+        if not existing and result and result.status=="succeeded" and result.description_text:
+            row["description_text"]=result.description_text
+        row["enrichment_status"] = "preserved" if existing else (result.status if result else "pending")
+        merged.append(row)
+    return merged

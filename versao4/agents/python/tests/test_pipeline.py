@@ -40,6 +40,9 @@ class PipelineTest(unittest.TestCase):
             manifests = [Path(path) for path in result["manifests"]]
             self.assertTrue(any("gold" in path.as_posix() for path in manifests))
             self.assertTrue(all(json.loads(path.read_text())["objects"] for path in manifests))
+            products={json.loads(path.read_text())["dataset_name"] for path in manifests if "/gold/" in path.as_posix()}
+            self.assertEqual(products,{"market_overview","area_seniority","skill_demand","salary_distribution","geography","ai_trends","historical_metrics"})
+            self.assertTrue(all(json.loads(path.read_text())["quality_checks"] for path in manifests if "/gold/" in path.as_posix()))
 
 
 if __name__ == "__main__":
