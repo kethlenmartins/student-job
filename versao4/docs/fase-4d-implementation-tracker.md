@@ -12,10 +12,17 @@
 | A08 | historical_metrics | query explícita | estado de indisponibilidade | parcial por ausência de histórico Gold validado |
 | A09 | CSV Gold e exportação analítica | analytics/export | download existente | parcial: endpoint integrado na API, seletor contextual dedicado fica pendente |
 
+## Conclusão complementar — contexto e filtros
+
+- P0 resolvido: não há mais `find()` usado como escolha de versão nas telas analíticas. O usuário seleciona execução quando há múltiplas e versão quando há múltiplas candidatas do mesmo produto; seleção automática ocorre apenas para única opção e nunca atravessa produtos.
+- A associação métrica → produto vem de `dataset_name` do catálogo compartilhado retornado pela API, não de mapa manual do frontend.
+- O Explorador exibe o primeiro filtro que o catálogo/API suporta, inclui esse filtro na chave TanStack Query, permite limpá-lo e o encaminha para consulta/exportação.
+- A exportação contextualizada está disponível diretamente nas telas analíticas e usa `GET /api/v1/analytics/export`; não gera CSV no navegador.
+
 ## Contexto e limites
 
 As telas sempre obtêm uma versão Gold autorizada por produto antes de consultar; não reutilizam a versão de outro produto e não escolhem a mais recente sem contexto. Barras CSS e tabela acessível são alternativas reais sem adicionar biblioteca de gráficos. Filtros avançados, heatmap, histogramas e boxplots exigem controles de consulta que a API atual ainda não expõe ao frontend; não foram simulados.
 
 ## Validação
 
-`pnpm check`, 11 testes frontend, build e `git diff --check` passaram. Build inicial: 97,50 kB gzip; chunk analítico: 1,93 kB gzip. Não houve screenshot/Playwright/axe porque Chromium continua indisponível. Homologação real de Supabase/R2/M7 permanece pendente.
+`pnpm check`, 11 testes frontend, 12 Python, verificação do catálogo, build e `git diff --check` passaram. Build inicial: 97,51 kB gzip; chunk analítico: 2,37 kB gzip. Não houve screenshot/Playwright/axe porque Chromium continua indisponível. Homologação real de Supabase/R2/M7 permanece pendente. A cobertura unitária específica de contexto múltiplo/filtros/exportação continua uma pendência de homologação frontend: a infraestrutura Vitest atual não possui mocks de hooks/API analítica.
