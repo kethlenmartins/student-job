@@ -1,5 +1,7 @@
 # Acesso às rodadas e publicações do CDL
 
+> **Atualização da integração.** O código de acesso, o código de leitura, as sessões e os botões entre ambientes foram removidos. O Viewer fica em `/` e o CDL em `/cdl/`, e a única diferença é a rota. O servidor ainda recusa ao Viewer as rotas `/api/cdl/*`, os arquivos do CDL e a publicação, mas essa separação é **demonstrativa e não protege nada**: quem abre `/cdl/` entra no CDL. As seções "Proteções no protótipo" e "Executar localmente" abaixo descrevem o comportamento anterior, com login, e permanecem como referência para a implementação futura.
+
 Este ambiente demonstra o fluxo do P02 e P08. As rodadas Alfa e Beta, suas versões Gold e suas aprovações são simuladas. Nenhuma operação altera a aplicação definitiva ou publica uma pesquisa real.
 
 ## Fluxo demonstrado

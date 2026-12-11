@@ -1,18 +1,15 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const {chromium,request}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const base=process.env.P02_URL||'http://localhost:3100/';
-const code=process.env.CDL_DEMO_CODE;
-const readCode=process.env.CDL_READ_CODE;
 const shots=process.env.P02_SCREENSHOTS;
-assert(code&&readCode,'O teste exige códigos de escrita e leitura e um estado de teste isolado.');
+assert(process.env.P02_URL,'O teste exige um servidor com estado de teste isolado em P02_URL.');
 if(shots)fs.mkdirSync(shots,{recursive:true});
 
 (async()=>{
   const browser=process.env.CHROMIUM_CDP?await chromium.connectOverCDP(process.env.CHROMIUM_CDP):await chromium.launch();
   const viewer=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const cdl=await browser.newContext({viewport:{width:1440,height:1000}});
-  const readOnly=await request.newContext({baseURL:base});
   const errors=[];
   try{
     const screen=await viewer.newPage(),admin=await cdl.newPage();
@@ -38,17 +35,8 @@ if(shots)fs.mkdirSync(shots,{recursive:true});
     const denied=await viewer.request.post(base+'api/cdl/publish',{data:{round:'alfa',version:'gold-1'}});
     assert.equal(denied.status(),403);
 
-    assert.equal((await readOnly.post('api/session',{data:{code:readCode}})).status(),200);
-    assert.equal((await readOnly.get('api/cdl/catalog')).status(),200);
-    assert.equal((await readOnly.post('api/cdl/approve',{data:{round:'alfa',version:'gold-1'}})).status(),403);
 
-    await admin.goto(base);
-    await admin.getByRole('button',{name:'Acesso CDL'}).click();
-    await admin.getByLabel('Código da simulação').fill('invalido');
-    await admin.getByRole('button',{name:'Entrar',exact:true}).click();
-    await admin.getByText('Código CDL inválido.',{exact:true}).waitFor();
-    await admin.getByLabel('Código da simulação').fill(code);
-    await admin.getByRole('button',{name:'Entrar',exact:true}).click();
+    await admin.goto(base+'cdl/#/publicacoes');
     await admin.getByRole('heading',{name:'Gestão de publicações',exact:true}).waitFor();
     assert.equal(await admin.locator('#historico tbody tr').count(),3);
     assert.equal(await admin.getByRole('link',{name:'Pré-visualizar como Viewer'}).count(),3);
@@ -63,7 +51,7 @@ if(shots)fs.mkdirSync(shots,{recursive:true});
     await candidate.getByText('Prévia CDL · 2025 · legado',{exact:true}).waitFor();
     await candidate.locator('#areas .tree').waitFor();
     await candidate.close();
-    assert.equal((await cdl.request.post(base+'api/cdl/publish',{data:{round:'alfa',version:'gold-2'}})).status(),409);
+    assert.equal((await cdl.request.post(base+'cdl/api/cdl/publish',{data:{round:'alfa',version:'gold-2'}})).status(),409);
     if(shots)await admin.screenshot({path:shots+'/gestao-cdl.png',fullPage:true});
 
     for(const [round,edition] of [['alfa','Alfa'],['beta','Beta']]){
@@ -108,9 +96,9 @@ if(shots)fs.mkdirSync(shots,{recursive:true});
     assert.equal(await screen.evaluate(()=>document.documentElement.scrollWidth),390);
     if(shots)await screen.screenshot({path:shots+'/viewer-vigente-beta-mobile.png',fullPage:true});
 
-    const all=await cdl.request.get(base+'api/cdl/catalog').then(r=>r.json());
+    const all=await cdl.request.get(base+'cdl/api/cdl/catalog').then(r=>r.json());
     assert.deepEqual(all.history.map(row=>row.round),['legado-2025','estudo-2026','alfa','beta']);
-    const old=await cdl.request.get(base+'api/cdl/rounds/estudo-2026?version=2026-publicado').then(r=>r.json());
+    const old=await cdl.request.get(base+'cdl/api/cdl/rounds/estudo-2026?version=2026-publicado').then(r=>r.json());
     assert.equal(old.population,19655);
     assert.equal((await viewer.request.get(base+'api/cdl/rounds/alfa?version=gold-1')).status(),403);
     await admin.getByRole('link',{name:'Comparação histórica',exact:true}).click();
@@ -121,6 +109,6 @@ if(shots)fs.mkdirSync(shots,{recursive:true});
     await admin.locator('#hist-areas .history-bar-row').first().waitFor();
     assert.equal(await admin.locator('.prototype-tools').count(),0);
     assert.deepEqual(errors,[]);
-    console.log('Fluxo validado: rota/API protegidas, CDL de leitura, autorização, prévia, duas publicações, ↑ ↓ →, dados antigos preservados e P08 com versões Gold.');
-  }finally{await readOnly.dispose();await viewer.close();await cdl.close();await browser.close();}
+    console.log('Fluxo validado: ambientes separados por rota, prévia, duas publicações, ↑ ↓ →, dados antigos preservados e P08 com versões Gold.');
+  }finally{await viewer.close();await cdl.close();await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

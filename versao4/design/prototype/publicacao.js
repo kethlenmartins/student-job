@@ -1,5 +1,8 @@
+// O ambiente CDL é identificado pelo prefixo da rota; o Viewer usa a raiz.
+export const base=location.pathname==='/cdl'||location.pathname.startsWith('/cdl/')?'/cdl':'';
+
 export async function publicationApi(path, body) {
-  const response=await fetch('/api/'+path,body===undefined?{}:{
+  const response=await fetch(base+'/api/'+path,body===undefined?{}:{
     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body),
   });
   if(!response.ok){
@@ -11,9 +14,9 @@ export async function publicationApi(path, body) {
 
 export function cdlNavigation(active) {
   const current=key=>active===key?' aria-current="page"':'';
-  return '<a href="/#/prototipo"'+current('study')+'>Estudo</a>'+
-    '<a href="/experimentos/#/p08"'+current('history')+'>Comparação histórica</a>'+
-    '<a href="/#/publicacoes"'+current('publication')+'>Publicações</a>';
+  return '<a href="'+base+'/#/prototipo"'+current('study')+'>Estudo</a>'+
+    '<a href="'+base+'/experimentos/#/p08"'+current('history')+'>Comparação histórica</a>'+
+    '<a href="'+base+'/#/publicacoes"'+current('publication')+'>Publicações</a>';
 }
 
 export function enableChartTooltips() {

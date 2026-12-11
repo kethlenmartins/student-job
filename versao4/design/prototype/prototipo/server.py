@@ -1,15 +1,15 @@
-"""Servidor local da simulação de governança do CDL."""
+"""Servidor local da simulação de governança do CDL.
+
+O ambiente é definido pela rota: `/` é o Viewer e `/cdl/` é o CDL. Não há login nem sessão;
+esta separação é demonstrativa e não constitui controle de acesso."""
 import argparse
-import hmac
 import json
 import os
-from http.cookies import SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import secrets
 import subprocess
 import threading
-import time
 from urllib.parse import parse_qs, unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,7 +24,6 @@ INITIAL = {
 }
 NAMES = {'legado-2025': 'Rodada 2025 · legado', 'estudo-2026': 'Estudo 2026', 'alfa': 'Rodada Alfa', 'beta': 'Rodada Beta'}
 LOCK = threading.RLock()
-SESSIONS = {}
 
 
 def data(round_id, version):
@@ -77,38 +76,24 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header('X-Content-Type-Options', 'nosniff')
         super().end_headers()
 
-    def response(self, content, status=200, cookie=None):
+    def response(self, content, status=200):
         raw = json.dumps(content, ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header('Content-Type', 'application/json; charset=utf-8')
         self.send_header('Content-Length', str(len(raw)))
-        if cookie is not None:
-            origin = urlsplit(self.headers.get('Origin', ''))
-            https = (self.headers.get('X-Forwarded-Proto') == 'https' or
-                     (origin.scheme == 'https' and origin.netloc in {
-                         self.headers.get('Host'), self.headers.get('X-Forwarded-Host')
-                     }))
-            policy = 'SameSite=None; Secure; Partitioned' if https else 'SameSite=Strict'
-            self.send_header('Set-Cookie', f'cdl_proto={cookie}; Path=/; HttpOnly; {policy}; Max-Age={28800 if cookie else 0}')
         self.end_headers()
         if self.command != 'HEAD':
             self.wfile.write(raw)
 
-    def session(self):
-        cookie = SimpleCookie()
-        try:
-            cookie.load(self.headers.get('Cookie', ''))
-        except Exception:
-            return None, None
-        token = cookie['cdl_proto'].value if 'cdl_proto' in cookie else None
-        with LOCK:
-            entry = SESSIONS.get(token)
-            if entry and entry['expires'] > time.monotonic():
-                return token, entry
-        return token, None
+    @staticmethod
+    def environment(path):
+        """Devolve (é CDL, caminho sem o prefixo /cdl)."""
+        if path == '/cdl' or path.startswith('/cdl/'):
+            return True, path[4:] or '/'
+        return False, path
 
     def do_POST(self):
-        path = urlsplit(self.path).path
+        cdl, path = self.environment(urlsplit(self.path).path)
         origin = self.headers.get('Origin')
         hosts = {self.headers.get('Host'), self.headers.get('X-Forwarded-Host')}
         if (origin and urlsplit(origin).netloc not in hosts) or self.headers.get_content_type() != 'application/json':
@@ -123,26 +108,10 @@ class Handler(SimpleHTTPRequestHandler):
         except (ValueError, UnicodeError):
             return self.response({'error': 'Corpo inválido.'}, 400)
 
-        token, session = self.session()
-        if path == '/api/session':
-            code = body.get('code')
-            if not isinstance(code, str):
-                return self.response({'error': 'Informe o código da sessão CDL.'}, 400)
-            publish = hmac.compare_digest(code, CDL_CODE)
-            if not publish and not (READ_CODE and hmac.compare_digest(code, READ_CODE)):
-                return self.response({'error': 'Código CDL inválido.'}, 403)
-            token = secrets.token_urlsafe(32)
-            with LOCK:
-                SESSIONS[token] = {'publish': publish, 'expires': time.monotonic() + 28800}
-            return self.response({'role': 'CDL', 'canPublish': publish}, cookie=token)
-        if path == '/api/session/logout':
-            with LOCK:
-                SESSIONS.pop(token, None)
-            return self.response({'role': 'Viewer'}, cookie='')
         if path not in ('/api/cdl/approve', '/api/cdl/publish'):
             return self.response({'error': 'Rota inexistente.'}, 404)
-        if not session or not session['publish']:
-            return self.response({'error': 'Aprovação e publicação exigem autorização CDL.'}, 403)
+        if not cdl:
+            return self.response({'error': 'Aprovação e publicação pertencem ao ambiente CDL.'}, 403)
         round_id, version = body.get('round'), body.get('version')
         if not isinstance(round_id, str) or round_id not in ('alfa', 'beta') or not isinstance(version, str) or version not in VERSIONS[round_id]:
             return self.response({'error': 'Rodada ou versão de simulação inválida.'}, 400)
@@ -170,16 +139,22 @@ class Handler(SimpleHTTPRequestHandler):
         path = unquote(url.path)
         if not path.startswith('/') or any(part in ('.', '..') for part in path.split('/')) or '//' in path or '\\' in path:
             return self.response({'error': 'Rota inválida.'}, 404)
-        _, session = self.session()
+        if path == '/cdl':
+            self.send_response(303)
+            self.send_header('Location', '/cdl/')
+            self.end_headers()
+            return
+        cdl, path = self.environment(path)
+        self.path = path + ('?' + url.query if url.query else '')
         if path == '/api/session':
-            return self.response({'role': 'CDL' if session else 'Viewer', 'canPublish': bool(session and session['publish'])})
+            return self.response({'role': 'CDL' if cdl else 'Viewer', 'canPublish': cdl})
         if path == '/api/publication/current':
             if url.query:
                 return self.response({'error': 'A publicação vigente não recebe seletores de rodada ou versão.'}, 400)
             with LOCK:
                 return self.response(active_payload())
         if path.startswith('/api/cdl/'):
-            if not session:
+            if not cdl:
                 return self.response({'error': 'Acesso reservado ao CDL.'}, 403)
             with LOCK:
                 if path == '/api/cdl/catalog':
@@ -189,7 +164,7 @@ class Handler(SimpleHTTPRequestHandler):
                                     'period': next(iter(versions.values()))['period']}
                                    for key, versions in VERSIONS.items()],
                         'current': STORE['history'][-1], 'history': STORE['history'], 'approved': STORE['approved'],
-                        'canPublish': session['publish'],
+                        'canPublish': True,
                     })
                 if path == '/api/cdl/preview':
                     query = parse_qs(url.query)
@@ -220,7 +195,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path.startswith('/api/'):
             return self.response({'error': 'Rota inexistente.'}, 404)
         is_studio = path == '/experimentos' or path.startswith('/experimentos/')
-        if is_studio and not session:
+        if is_studio and not cdl:
             if path in ('/experimentos', '/experimentos/', '/experimentos/index.html'):
                 self.send_response(303)
                 self.send_header('Location', '/')
@@ -228,7 +203,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             return self.response({'error': 'Acesso reservado ao CDL.'}, 403)
         if path.startswith('/prototipo/') or not (
-            path in PUBLIC_FILES or path == '/' or path.startswith('/fonts/') or session
+            path in PUBLIC_FILES or path == '/' or path.startswith('/fonts/') or cdl
         ):
             return self.response({'error': 'Acesso reservado ao CDL.'}, 403)
         if path != '/' and (ROOT / path.lstrip('/')).is_dir() and not is_studio:
@@ -243,9 +218,5 @@ if __name__ == '__main__':
     parser.add_argument('--state', type=Path, default=Path('/tmp/cdl-publicacao-state.json'))
     args = parser.parse_args()
     STORE_PATH = args.state
-    CDL_CODE = os.environ.get('CDL_DEMO_CODE')
-    READ_CODE = os.environ.get('CDL_READ_CODE')
-    if not CDL_CODE:
-        parser.error('Defina CDL_DEMO_CODE para iniciar a simulação.')
     STORE = json.loads(STORE_PATH.read_text()) if STORE_PATH.exists() else INITIAL
     ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()

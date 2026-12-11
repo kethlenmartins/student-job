@@ -11,11 +11,15 @@ Requer Node.js 22 ou superior e Python 3. O protótipo **não faz parte** do wor
 ```sh
 cd versao4/design/prototype
 npm ci
-npm start                    # http://127.0.0.1:3000/ (Viewer)
+npm start
 ```
 
-- Para o CDL, abra `http://127.0.0.1:3000/?acesso=cdl`. O terminal mostra dois códigos temporários: o de leitura consulta e revisa; o CDL também aprova e publica de forma simulada.
-- Outra porta: `npm start -- --port 3100`. Para definir os códigos, use `CDL_DEMO_CODE` e `CDL_READ_CODE`.
+- **Viewer:** `http://127.0.0.1:3000/`
+- **CDL:** `http://127.0.0.1:3000/cdl/`
+
+Não há login nem código de acesso, e nenhum botão leva de um ambiente ao outro: a única diferença é a rota. Quem digita `/cdl/` entra no CDL, e a separação é demonstrativa.
+
+- Outra porta: `npm start -- --port 3100`.
 - O estado das publicações simuladas fica em `.local/publicacoes.json`, ignorado pelo Git.
 - `npm run build` gera `dist/`. `npm test` roda os testes de modelo.
 
@@ -33,7 +37,7 @@ Use um perfil temporário em `--user-data-dir`, nunca o seu perfil do Chrome.
 
 ## Inventário de funcionalidades
 
-### Viewer (sem sessão CDL)
+### Viewer (`/`)
 
 | Funcionalidade | Onde |
 | --- | --- |
@@ -43,30 +47,29 @@ Use um perfil temporário em `--user-data-dir`, nunca o seu perfil do Chrome.
 | Variação histórica (setas) entre publicações comparáveis | publicação simulada |
 | Página de área com cargos, competências e grafo | `/#/prototipo/area/dados` |
 
-### CDL (com sessão)
+### CDL (`/cdl/`)
 
 | Funcionalidade | Onde |
 | --- | --- |
 | Seleção global de rodadas e versões | P08 e barra de contexto |
-| Exploração analítica com filtros contextuais | `/?acesso=cdl` |
+| Exploração analítica com filtros contextuais | `/cdl/#/prototipo` |
 | Alternância "Visão da rodada" × "Evolução histórica" | visualizações pertinentes |
-| Comparação histórica consolidada (13 seções) | `/?acesso=cdl&destino=p08` |
-| Histórico integrado | `/?acesso=cdl&destino=historico` |
-| Gestão demonstrativa de publicações, revisão Gold, aprovação e publicação simuladas | `/?acesso=cdl&destino=publicacoes` |
-| Pré-visualização como Viewer | gestão de publicações |
+| Comparação histórica consolidada (13 seções) | `/cdl/experimentos/#/p08` |
+| Histórico integrado | `/cdl/experimentos/#/lab-historico` |
+| Gestão demonstrativa de publicações, revisão Gold, aprovação e publicação simuladas | `/cdl/#/publicacoes` |
+| Pré-visualização como Viewer (composição do Viewer dentro de `/cdl/`, com link de retorno ao CDL) | gestão de publicações |
 | Knowledge graph e grafos radial e hierárquico | catálogo de visualizações |
-| Código de leitura sem permissão de aprovar ou publicar (403) | servidor |
 
 ### Laboratório
 
 | Funcionalidade | Onde |
 | --- | --- |
-| Visualizações, 34 tipos de gráfico no catálogo | `/experimentos/#/lab-01` |
-| Filtros | `/experimentos/#/lab-02` |
-| Interações | `/experimentos/#/lab-03` |
-| Composição de dashboards | `/experimentos/#/lab-04` |
-| Visualizações históricas, alternativas gráficas | `/?acesso=cdl&destino=historico` |
-| Laboratório P02 e wireframes | `/#/laboratorio`, `/#/wireframes` |
+| Visualizações, 34 tipos de gráfico no catálogo | `/cdl/experimentos/#/lab-01` |
+| Filtros | `/cdl/experimentos/#/lab-02` |
+| Interações | `/cdl/experimentos/#/lab-03` |
+| Composição de dashboards | `/cdl/experimentos/#/lab-04` |
+| Visualizações históricas, alternativas gráficas | `/cdl/experimentos/#/lab-historico` |
+| Laboratório P02 e wireframes | `/cdl/#/laboratorio`, `/cdl/#/wireframes` |
 
 ## Arquivos modificados em relação ao export
 
@@ -77,7 +80,11 @@ Todo o resto é cópia idêntica do ZIP, verificada com `diff -rq`.
 | `experimentos/data.js` | Rodada Delta em `rounds` e cenário de composição em `jobs` | Quarta rodada comparável |
 | `experimentos/tests/model.test.mjs` | Esperado 1.020 vagas e 4 rodadas; mensagem final | Acompanha a Delta |
 | `experimentos/tests/browser.cjs` | `720 de 720` → `1.020 de 1.020` | Acompanha a Delta |
-| `index.html`, `experimentos/index.html` | `<link rel="icon" href="data:,">` | Elimina 403 de `/favicon.ico` no console |
+| `index.html`, `experimentos/index.html` | `<link rel="icon" href="data:,">`; logotipo de `experimentos/` passa a caminho relativo | Elimina 403 de `/favicon.ico` e mantém os links dentro de `/cdl/` |
+| `app.js`, `publicacao.js`, `experimentos/studio.js` | Papel definido pelo prefixo da rota (`base`); removidos login, logout, botão "Acesso CDL" e "Encerrar sessão CDL" | Pedido: ambientes só por rota, sem código e sem botões entre eles |
+| `prototipo/server.py`, `scripts/start.mjs` | Prefixo `/cdl/` reescrito para a raiz e tratado como CDL; removidos cookie, sessões e códigos | Idem |
+| `tests/*.cjs`, `experimentos/tests/browser.cjs`, `scripts/test-browser.mjs` | Contextos CDL navegam em `/cdl/`; `acesso-cdl.cjs` reescrito para validar a separação por rota | Acompanham a mudança |
+| `README.md`, `GOVERNANCA.md` | Execução e rotas atualizadas; nota de atualização na governança | Documentação alinhada |
 | `docs/` (3 arquivos), `homologacao/screenshots/` | Novos | Entregáveis desta etapa |
 | `../../docs/adr/0002-armazenamento-google-drive.md` | Novo | Decisão de armazenamento |
 
@@ -98,6 +105,8 @@ Não houve alteração em `versao4/apps/web`, API, Workers, Supabase, agentes Py
 | 9 | O export não trazia capturas nem relatórios de execução | Gerados aqui |
 | 10 | `npm ci` avisa que `fsevents` tem script de instalação ainda não aprovado em `allowScripts` | Inofensivo; não bloqueou nada |
 | 11 | A Playwright do protótipo é 1.57.0, enquanto `apps/web` usa ^1.65.2 | Sem conflito (workspaces separados); alinhar se o protótipo for unificado |
+| 12 | Sem código de acesso, qualquer pessoa que digite `/cdl/` entra no CDL e pode aprovar e publicar na simulação. O Viewer continua sem acesso às rotas e arquivos do CDL, mas isso não é segurança | Decisão do pedido; autenticação real fica para a implementação definitiva (ver `GOVERNANCA.md`) |
+| 13 | A pré-visualização como Viewer e o link "Voltar ao CDL" ficam dentro de `/cdl/` | Mantidos por serem funcionalidade pedida; não ligam as duas rotas. Remover se for o caso |
 
 ## Próximas etapas propostas
 

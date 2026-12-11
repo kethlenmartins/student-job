@@ -11,7 +11,7 @@ Data: 11/12/2026. Branch `feat/cdl-viewer-prototype`. Ambiente: macOS, Node 26.3
 | `npm run build` | Passou (`dist/`). |
 | `npm test` (modelo e histórico) | Passou: 1.020 vagas, 34 gráficos, 12 rodadas históricas. |
 | `npm run test:browser` | Passou, código 0, 5 especificações (abaixo). A execução final foi feita com todas as alterações aplicadas. |
-| Telas capturadas | 11 rotas em desktop (1440 px) e mobile (390 px), 22 capturas. |
+| Telas capturadas | 12 rotas em desktop (1440 px) e mobile (390 px), 24 capturas. |
 | Overflow horizontal | Nenhum em nenhuma tela. |
 | Erros e avisos de console, falhas de rede, HTTP ≥ 400 | Nenhum após a correção do favicon. |
 
@@ -19,11 +19,11 @@ Data: 11/12/2026. Branch `feat/cdl-viewer-prototype`. Ambiente: macOS, Node 26.3
 
 | Especificação | Valida |
 | --- | --- |
-| `tests/acesso-cdl.cjs` | Formulário de acesso, código inválido, código de leitura, destinos P02 e P08, retorno da prévia, sessão `{role:'CDL', canPublish:false}`, 390 px |
+| `tests/acesso-cdl.cjs` | Viewer em `/` e CDL em `/cdl/`: sem login, sem botões entre ambientes, links do CDL sempre dentro de `/cdl/`, Viewer sem acesso a `/api/cdl/*`, desktop e 390 px |
 | `tests/check-iteracao-2.cjs` | Filtros independentes, treemap proporcional, dados indisponíveis, comparações, CSV, âncoras, popups, tooltips, foco, Escape, rolagem, grafo, mobile |
 | `tests/historico-integrado.cjs` | Viewer, seleção independente, filtros preservados, laboratório, P08, CSV, mobile |
 | `experimentos/tests/browser.cjs` | Rotas, seleções, exportação local, duas rodadas, bloqueios, cascata, cross-filter, 390 px |
-| `tests/publicacao.cjs` | Rota e API protegidas, leitura sem publicar, prévia, duas publicações com ↑ ↓ →, dados antigos preservados |
+| `tests/publicacao.cjs` | Viewer sem acesso às rotas do CDL, prévia, duas publicações com ↑ ↓ →, dados antigos preservados |
 
 ### Itens do pedido
 
@@ -33,11 +33,15 @@ Data: 11/12/2026. Branch `feat/cdl-viewer-prototype`. Ambiente: macOS, Node 26.3
 | Renderização dos gráficos | Capturas e suíte (treemap, barras, mapa, grafo, boxplot) |
 | Filtros e alternância histórica | Suítes `check-iteracao-2` e `historico-integrado` |
 | Seleção de rodadas no CDL | Suíte e sondagem: o P08 lista Alfa, Beta, Gama e Delta |
-| Restrições do Viewer | Rota e API protegidas, 403 para leitura sem permissão, prévia sem alterar a vigência |
+| Restrições do Viewer | Sem seletor de rodadas; 403 em `/api/cdl/*` e nos arquivos do CDL; prévia sem alterar a vigência |
 | Fluxo de publicação simulado | `publicacao.cjs` |
 | Responsividade | 390 px em todas as rotas, sem overflow |
 | Erros de console | Coletados em todas as capturas |
 | Delta comparável | P08 Gama × Delta: vagas 270 → 300; Dados +5,2 pp; inglês +13,1 pp; IA +12,7 pp |
+
+## Mudança posterior: ambientes só por rota
+
+Depois da primeira validação, o login por código e os botões entre Viewer e CDL foram removidos (Viewer em `/`, CDL em `/cdl/`). O servidor, o cliente e os cinco testes foram adaptados, o `acesso-cdl.cjs` foi reescrito e **a suíte, os testes de modelo e as capturas foram refeitos**: código 0 e 24 capturas sem overflow nem erros de console. O novo teste de rota apontou um link que escapava de `/cdl/` (logotipo de `experimentos/index.html`), já corrigido.
 
 ## Ocorrências durante a validação
 
@@ -50,10 +54,10 @@ Data: 11/12/2026. Branch `feat/cdl-viewer-prototype`. Ambiente: macOS, Node 26.3
 - **Comparação com a versão exportada:** foi por identidade de arquivos (`diff`) e pela mesma suíte de testes. Não houve comparação visual pixel a pixel entre uma instância do export e a integrada.
 - **Navegador:** só Chrome 158 headless. Sem Firefox, WebKit nem Chrome com janela visível.
 - **Verificação visual:** inspecionei por imagem apenas a captura do P08. As demais foram validadas por texto, medidas e testes, não por revisão visual individual.
-- **Rota `/#/laboratorio`:** o `<h1>` capturado é igual ao do Viewer. A suíte passa, mas o conteúdo exclusivo do laboratório P02 não foi examinado em captura.
+- **Rota `/cdl/#/laboratorio`:** capturada com o título correto, mas o conteúdo não foi examinado visualmente.
 - **Dados:** `mercado.js` não foi conferido linha a linha (ver `FIXTURES-E-DADOS.md`).
-- **Segurança:** o controle de acesso foi exercitado pelos testes do export. Não foi feita revisão de segurança independente; o protótipo é demonstrativo e o próprio `GOVERNANCA.md` diz que não constitui autorização institucional.
+- **Segurança:** não há mais autenticação. A separação entre Viewer e CDL é só por rota e não protege nada; o protótipo é demonstrativo.
 
 ## Capturas
 
-`../homologacao/screenshots/`: `desktop-*.png` e `mobile-*.png` para `viewer-estudo`, `viewer-area-dados`, `lab-p02`, `cdl-comparacao-p08`, `cdl-historico`, `cdl-publicacoes`, `cdl-revisao-alfa` e `lab-01` a `lab-04`, mais `desktop-cdl-comparacao-gama-delta.png` e `relatorio-captura.json` (overflow, erros e título por tela).
+`../homologacao/screenshots/`: `desktop-*.png` e `mobile-*.png` para `viewer-estudo`, `viewer-area-dados`, `cdl-estudo`, `lab-p02`, `cdl-comparacao-p08`, `cdl-historico`, `cdl-publicacoes`, `cdl-revisao-alfa` e `lab-01` a `lab-04`, mais `desktop-cdl-comparacao-gama-delta.png` e `relatorio-captura.json` (overflow, erros e título por tela).

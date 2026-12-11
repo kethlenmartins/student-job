@@ -18,6 +18,13 @@
     "name": "lab-p02",
     "overflow": 0,
     "problems": [],
+    "h1": "Laboratório de visualizações"
+  },
+  {
+    "vp": "desktop",
+    "name": "cdl-estudo",
+    "overflow": 0,
+    "problems": [],
     "h1": "Estudo de Carreiras em Tecnologia"
   },
   {
@@ -93,6 +100,13 @@
   {
     "vp": "mobile",
     "name": "lab-p02",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de visualizações"
+  },
+  {
+    "vp": "mobile",
+    "name": "cdl-estudo",
     "overflow": 0,
     "problems": [],
     "h1": "Estudo de Carreiras em Tecnologia"

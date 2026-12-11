@@ -7,11 +7,11 @@ import {hardMarket} from '../mercado.js';
 import {fallbackLab, allowedCharts, allowedQuestions, allowedMetrics, metricNames, normalizeLab, labData, aggregate, ordered, viewData} from './model.js';
 import {legacyRounds, sections, historicalData, delta, allowsChange} from './history.js';
 
-import {publicationApi, cdlNavigation, enableChartTooltips} from '../publicacao.js';
+import {publicationApi, cdlNavigation, enableChartTooltips, base} from '../publicacao.js';
 
 const role=await publicationApi('session');
 if(role.role!=='CDL'){
-  location.replace('/');
+  location.replace(base+'/');
   throw new Error('Acesso reservado ao CDL.');
 }
 
@@ -52,7 +52,7 @@ function prototypeLinks() {
   const list=Object.entries(routes).filter(([key])=>key.startsWith('lab-'));
   return '<details class="prototype-tools"><summary>Ferramentas de prototipação</summary><ul>'+
     list.map(([key,label])=>'<li><a href="'+portalUrl(key)+'" '+(state.route===key?'aria-current="page"':'')+'>'+e(label)+'</a></li>').join('')+
-    '<li><a href="/#/laboratorio">Visualizações do estudo</a></li><li><a href="/#/wireframes">Wireframes do estudo</a></li></ul></details>';
+    '<li><a href="'+base+'/#/laboratorio">Visualizações do estudo</a></li><li><a href="'+base+'/#/wireframes">Wireframes do estudo</a></li></ul></details>';
 }
 
 

@@ -1,37 +1,45 @@
 const assert=require('node:assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const base=process.env.P02_URL||'http://localhost:3000/';
-assert(process.env.CDL_READ_CODE,'Informe o código de leitura em CDL_READ_CODE.');
+// O Viewer (/) e o CDL (/cdl/) são separados apenas pela rota: sem login e sem botões entre os ambientes.
 (async()=>{
  const browser=process.env.CHROMIUM_CDP?await chromium.connectOverCDP(process.env.CHROMIUM_CDP):await chromium.launch();
  try{
-  for(const target of ['p02','p08']){
-   const c=await browser.newContext({viewport:{width:390,height:844}});
-   const p=await c.newPage();
-   await p.goto(base+(target==='p02'?'?acesso=cdl#/prototipo?sec=areas':'?acesso=cdl&destino=p08'));
-   await p.getByRole('dialog',{name:'Acesso CDL'}).waitFor();
-   await p.getByLabel('Código da simulação').fill('invalido');
-   await p.getByRole('button',{name:'Entrar',exact:true}).click();
-   await p.getByText('Código CDL inválido.').waitFor();
-   await p.getByLabel('Código da simulação').fill(' '+process.env.CDL_READ_CODE+' ');
-   await p.getByRole('button',{name:'Entrar',exact:true}).click();
-   if(target==='p02'){
-    await p.locator('#modes').getByRole('link',{name:'Publicações',exact:true}).waitFor();
-    await p.locator('#areas').getByRole('button',{name:'Histórico',exact:true}).waitFor();
-    await p.locator('#modes').getByRole('link',{name:'Publicações',exact:true}).click();
-    await p.getByRole('row',{name:/Estudo 2026/}).getByRole('link',{name:'Pré-visualizar como Viewer'}).click();
-    await p.getByText(/Prévia CDL ·/).waitFor();
-    assert.equal(await p.locator('[data-history-card]').count(),0);
-    await p.getByRole('link',{name:'Voltar ao CDL'}).click();
-    await p.getByRole('heading',{name:'Gestão de publicações'}).waitFor();
-    await p.getByRole('link',{name:'Revisar rodada'}).click();
-    await p.getByRole('heading',{name:'CSV Gold'}).waitFor();
-    assert.equal(await p.getByRole('button',{name:'Publicar rodada'}).count(),0);
-    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=390));
-   }else await p.getByRole('heading',{name:'Comparação histórica',exact:true}).waitFor();
-   assert.deepEqual(await c.request.get(base+'api/session').then(r=>r.json()),{role:'CDL',canPublish:false});
-   await c.close();
+  const session=async(context,prefix)=>context.request.get(base+prefix+'api/session').then(r=>r.json());
+  const leaving=async(page,own)=>page.evaluate(own=>[...document.querySelectorAll('a[href]')]
+    .map(a=>a.getAttribute('href')).filter(h=>h.startsWith('/')&&!h.startsWith(own)),own);
+  for(const [name,size] of [['desktop',{width:1440,height:900}],['mobile',{width:390,height:844}]]){
+   const viewer=await browser.newContext({viewport:size});
+   const v=await viewer.newPage();
+   await v.goto(base);
+   await v.getByRole('heading',{name:'Estudo de Carreiras em Tecnologia',exact:true}).waitFor();
+   assert.deepEqual(await session(viewer,''),{role:'Viewer',canPublish:false});
+   assert.equal(await v.locator('#modes:not([hidden])').count(),0);
+   assert.equal(await v.getByRole('button',{name:/CDL|Acesso|Entrar|sess/i}).count(),0);
+   assert.equal(await v.locator('a[href*="cdl"], a[href*="experimentos"], a[href*="publicacoes"]').count(),0);
+   assert.equal(await v.getByLabel('Código da simulação').count(),0);
+   assert.equal((await viewer.request.get(base+'api/cdl/catalog')).status(),403);
+   assert.equal((await viewer.request.post(base+'api/cdl/publish',{data:{round:'alfa',version:'gold-1'}})).status(),403);
+   await viewer.close();
+
+   const cdl=await browser.newContext({viewport:size});
+   const c=await cdl.newPage();
+   const redirect=await cdl.request.get(base+'cdl',{maxRedirects:0});
+   assert.equal(redirect.status(),303);
+   await c.goto(base+'cdl/#/publicacoes');
+   await c.getByRole('heading',{name:'Gestão de publicações',exact:true}).waitFor();
+   assert.deepEqual(await session(cdl,'cdl/'),{role:'CDL',canPublish:true});
+   assert.equal(await c.getByLabel('Código da simulação').count(),0);
+   assert.equal(await c.getByRole('button',{name:/Encerrar sessão|Acesso CDL|Entrar/}).count(),0);
+   assert.deepEqual(await leaving(c,'/cdl/'),[],'links do CDL devem permanecer em /cdl/');
+   for(const path of ['#/prototipo','experimentos/#/p08','experimentos/#/lab-01']){
+    await c.goto(base+'cdl/'+path);
+    await c.locator('main h1').waitFor();
+    assert.deepEqual(await leaving(c,'/cdl/'),[],path);
+   }
+   if(name==='mobile')assert.ok(await c.evaluate(()=>document.documentElement.scrollWidth<=390));
+   await cdl.close();
   }
-  console.log('Acesso validado: formulário, código de leitura, destino P02/P08, Histórico e retorno da prévia Viewer.');
+  console.log('Ambientes validados: Viewer em / e CDL em /cdl/, sem login, sem botões entre eles, desktop e mobile.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

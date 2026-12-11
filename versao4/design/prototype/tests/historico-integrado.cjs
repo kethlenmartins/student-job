@@ -21,11 +21,10 @@ fs.mkdirSync(output,{recursive:true});
     await viewer.close();
 
     const cdl=await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true});
-    assert((await cdl.request.post(root+'api/session',{data:{code:process.env.CDL_DEMO_CODE}})).ok());
     const page=await cdl.newPage();
     page.on('pageerror',error=>errors.push(error.message));
     const go=async(path)=>{
-      await page.goto(root+path);
+      await page.goto(root+'cdl/'+path);
       await page.locator('main h1').waitFor();
       await page.evaluate(()=>document.fonts.ready);
     };

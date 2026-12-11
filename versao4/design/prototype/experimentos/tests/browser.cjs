@@ -1,7 +1,7 @@
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const base=process.env.EXPERIMENTOS_URL||'http://localhost:3000/experimentos/';
+const base=process.env.EXPERIMENTOS_URL||'http://localhost:3000/cdl/experimentos/';
 const destination=process.env.CAPTURAS||'capturas';
 fs.mkdirSync(destination,{recursive:true});
 (async()=>{
@@ -9,7 +9,6 @@ fs.mkdirSync(destination,{recursive:true});
  const errors=[];
  try{
   const context=await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true});
-  assert((await context.request.post(new URL('../api/session',base).href,{data:{code:process.env.CDL_DEMO_CODE}})).ok());
   const page=await context.newPage();page.setDefaultTimeout(5000);
   page.on('pageerror',e=>errors.push(e.message));
   const cdp=await context.newCDPSession(page);await cdp.send('Emulation.setScrollbarsHidden',{hidden:true});
@@ -170,7 +169,6 @@ fs.mkdirSync(destination,{recursive:true});
   await snap('06-lab04-desktop');
   await context.close();
   const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
-  assert((await mobile.request.post(new URL('../api/session',base).href,{data:{code:process.env.CDL_DEMO_CODE}})).ok());
   const m=await mobile.newPage();
   m.on('pageerror',e=>errors.push(e.message));
   for(const path of ['p08','lab-01','lab-02','lab-03','lab-04']){

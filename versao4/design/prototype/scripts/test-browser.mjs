@@ -1,5 +1,4 @@
 import {spawn} from 'node:child_process';
-import {randomBytes} from 'node:crypto';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
@@ -12,8 +11,8 @@ await new Promise((resolve,reject)=>socket.once('error',reject).listen(0,'127.0.
 const {port}=socket.address();
 await new Promise(resolve=>socket.close(resolve));
 const url='http://127.0.0.1:'+port+'/';
-const env={...process.env,CDL_DEMO_CODE:randomBytes(12).toString('hex'),CDL_READ_CODE:randomBytes(12).toString('hex'),
-  P02_URL:url,EXPERIMENTOS_URL:url+'experimentos/',P02_SCREENSHOTS:join(output,'p02'),CAPTURAS:join(output,'lab')};
+const env={...process.env,
+  P02_URL:url,EXPERIMENTOS_URL:url+'cdl/experimentos/',P02_SCREENSHOTS:join(output,'p02'),CAPTURAS:join(output,'lab')};
 const server=spawn(process.execPath,['scripts/start.mjs','--port',String(port),'--state',join(output,'publicacoes.json')],{
   env,stdio:['ignore','ignore','inherit'],
 });

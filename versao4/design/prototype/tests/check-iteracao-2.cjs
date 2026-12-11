@@ -2,6 +2,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const root=process.env.P02_URL || 'http://localhost:3000/';
+const cdlRoot=root+'cdl/';
 const shots=process.env.P02_SCREENSHOTS || 'screenshots-iteracao-2';
 fs.mkdirSync(shots,{recursive:true});
 (async()=>{
@@ -42,8 +43,7 @@ try{
  await seniorChecks.first().check();
  assert.equal(await page.locator('#senioridade .stackrow').count(),1);
  for(let i=1;i<7;i++)await seniorChecks.nth(i).check();
- assert((await context.request.post(root+'api/session',{data:{code:process.env.CDL_DEMO_CODE}})).ok());
- await page.goto(root+'#/prototipo');
+ await page.goto(cdlRoot+'#/prototipo');
  await page.reload();
  await page.locator('[data-publication-choice=round]').waitFor();
 
@@ -118,7 +118,7 @@ try{
  await visible(dialog.getByRole('heading',{name:'Denominador e cobertura'}));
  await page.keyboard.press('Escape');
  assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Denominador e cobertura');
- await page.goto(root+'#/prototipo/area/dados?sec=cargos');
+ await page.goto(cdlRoot+'#/prototipo/area/dados?sec=cargos');
  await page.waitForURL(/sec=cargos/);
  await page.waitForFunction(()=>document.activeElement.id==="cargos-title");
  await page.locator('#role-search').fill('AI Engineer');
@@ -172,22 +172,22 @@ try{
  assert.equal(await viewport.locator('.graph-stage').evaluate(el=>el.style.getPropertyValue('--scale')),'1');
  await graph.screenshot({path:shots+'/04-grafo-area-desktop.png'});
  assert.equal(await page.locator('.section-nav').count(),0);
- await page.goto(root+'#/prototipo/area/dados?sec=indicadores');
+ await page.goto(cdlRoot+'#/prototipo/area/dados?sec=indicadores');
  await shot('05-area-cdl-desktop');
- await page.goto(root+'#/prototipo/cargo/dados/2');
+ await page.goto(cdlRoot+'#/prototipo/cargo/dados/2');
  await visible(dialog.getByRole('heading',{name:'Engenheiro de Inteligência Artificial'}));
  await page.keyboard.press('Escape');
- await page.goto(root+'#/prototipo');
+ await page.goto(cdlRoot+'#/prototipo');
  await page.locator('[data-publication-choice=round]').selectOption('legado-2025');
  await visible(page.getByText('CDL · ARQUIVO',{exact:true}));
  await page.locator('[data-publication-choice=round]').selectOption('estudo-2026');
  await visible(page.locator('.study-filters'));
- await page.goto(root+'#/laboratorio');
+ await page.goto(cdlRoot+'#/laboratorio');
  await select('lab','5');
  if(await button('Ver grafo').count()) await button('Ver grafo').click();
  await visible(page.locator('.graph-viewport'));
  await shot('06-laboratorio-desktop');
- await page.goto(root+'#/wireframes/area/dados?sec=indicadores');
+ await page.goto(cdlRoot+'#/wireframes/area/dados?sec=indicadores');
  await visible(page.locator('.wire-notice'));
  await shot('07-area-wireframe-desktop');
  assert.deepEqual(errors,[]);

@@ -1,27 +1,15 @@
 import {titulos, amostraSalarial} from './fixtures.js';
-import {publicationApi, cdlNavigation, enableChartTooltips} from './publicacao.js';
+import {publicationApi, cdlNavigation, enableChartTooltips, base} from './publicacao.js';
 
 enableChartTooltips();
 
 const main = document.querySelector('main');
 const previewQuery=new URLSearchParams(location.search);
-const cdlEntry=previewQuery.get('acesso')==='cdl'||/^#\/(publicacoes|wireframes|laboratorio)(?:[/?]|$)/.test(location.hash);
-const cdlDestinations={
-  p08:'/experimentos/#/p08',
-  historico:'/experimentos/#/lab-historico',
-  publicacoes:'/#/publicacoes',
-};
-const namedDestination=Object.hasOwn(cdlDestinations,previewQuery.get('destino'))?cdlDestinations[previewQuery.get('destino')]:null;
-const cdlReturn=namedDestination||
-  (/^#\/(prototipo|publicacoes|wireframes|laboratorio)(?:[/?]|$)/.test(location.hash)?'/'+location.hash:'/#/prototipo');
 const [session, currentPublication]=await Promise.all([publicationApi('session'), publicationApi('publication/current')]).catch(error=>{
   main.textContent=error.message;
   throw error;
 });
-const preview=session.role==='CDL'&&previewQuery.get('preview')==='1'&&!cdlEntry;
-if(session.role==='CDL'&&cdlEntry&&namedDestination){
-  location.replace(cdlReturn);
-}
+const preview=session.role==='CDL'&&previewQuery.get('preview')==='1';
 if(!preview&&location.search)history.replaceState(null,'',location.pathname+location.hash);
 let catalog=session.role==='CDL'&&!preview?await publicationApi('cdl/catalog'):null;
 const [historicalUI,reviewModule]=catalog?await Promise.all([
@@ -279,7 +267,7 @@ function roundSelections() {
 }
 
 function publicationPreview(round,version) {
-  return '<a class="action" href="/?preview=1&amp;round='+encodeURIComponent(round)+
+  return '<a class="action" href="'+base+'/?preview=1&amp;round='+encodeURIComponent(round)+
     '&amp;version='+encodeURIComponent(version)+'">Pré-visualizar como Viewer</a>';
 }
 
@@ -344,7 +332,7 @@ function archiveOverview() {
       .map(([id,title])=>section(id,title,empty('Indicador indisponível','A rodada selecionada não contém este cruzamento.'))).join('')+
     section('competencias','Competências transversais','<h3>Hard skills</h3>'+historical('hard',empty('Indicador indisponível','Consulte as fontes no histórico.'))+
       '<h3>Soft skills</h3>'+historical('soft',empty('Indicador indisponível','Consulte as fontes no histórico.')))+
-    '<a class="action" href="/experimentos/#/p08">Consultar comparação histórica</a></div>';
+    '<a class="action" href="'+base+'/experimentos/#/p08">Consultar comparação histórica</a></div>';
 }
 
 let publicationMessage='';
@@ -743,7 +731,7 @@ function laboratory() {
   ];
   const comparison=(title,pro,con,fit,body)=>'<section class="panel"><h3>'+title+'</h3>'+body+'<dl class="notes"><dt>Vantagem</dt><dd>'+pro+'</dd><dt>Limitação</dt><dd>'+con+'</dd><dt>Adequação</dt><dd>'+fit+'</dd></dl></section>';
   return pageIntro('P02 · LABORATÓRIO','Laboratório de visualizações','Compare representações para a mesma pergunta de exploração.')+
-    '<div class="wrap body"><p><a class="action" href="/experimentos/#/lab-historico">Experimentar visualizações históricas</a> <a class="action" href="#/wireframes">Wireframes</a></p><div class="section-top"><div>'+heading(title,question)+'</div><div class="filters"><label>Comparação'+select('lab',comparisons.map((c,i)=>[String(i),c[0]]),'Comparação')+'</label>'+
+    '<div class="wrap body"><p><a class="action" href="'+base+'/experimentos/#/lab-historico">Experimentar visualizações históricas</a> <a class="action" href="#/wireframes">Wireframes</a></p><div class="section-top"><div>'+heading(title,question)+'</div><div class="filters"><label>Comparação'+select('lab',comparisons.map((c,i)=>[String(i),c[0]]),'Comparação')+'</label>'+
     (index>=3?'<label>Área'+select('labArea',areas.map(a=>[a.id,a.nome]),'Área no laboratório')+'</label>':'')+'</div></div>'+
     (index===5?'<section class="panel">'+graph(a,true)+'</section><div class="columns section">'+comparison(left,leftPro,leftCon,leftFit,'')+comparison(right,rightPro,rightCon,rightFit,'')+'</div>':'<div class="columns lab-columns">'+comparison(left,leftPro,leftCon,leftFit,visuals[index][0]())+comparison(right,rightPro,rightCon,rightFit,visuals[index][1]())+'</div>')+
     '<section class="panel section"><h3>Dados necessários</h3><p>'+data+'</p>'+(index===4?'<p>As visualizações usam bases distintas para demonstrar médias externas e distribuição simulada.</p>':'')+'</section></div>';
@@ -762,7 +750,6 @@ function overlayContent(kind,payload) {
   const [id,roleId]=payload.split(':');
   const a=areas.find(item=>item.id===id);
   const role=a&&titulos[id].find(r=>r.id===roleId);
-  if(kind==='cdlLogin') return ['Acesso CDL','<form id="cdl-login"><p>Entre com o código do protótipo para acessar o ambiente CDL.</p><label>Código da simulação<input type="password" name="code" autocomplete="current-password" required></label><button class="action" type="submit">Entrar</button><p role="alert" id="cdl-login-message"></p><p id="cdl-open-tab" hidden><a href="/?acesso=cdl" target="_blank" rel="noopener">Abrir acesso CDL em nova aba</a></p></form>','compact'];
   if(kind==='note') {
     const [title,description]=JSON.parse(payload);
     return [title,'<p>'+safe(description)+'</p>','compact'];
@@ -912,9 +899,7 @@ function render(keepFocus=true) {
   navigation.innerHTML=catalog?cdlNavigation(route.mode==='publicacoes'?'publication':route.mode==='prototipo'?'study':null):'';
   document.querySelector('.brand').href=href('prototipo');
   document.querySelector('.footer').innerHTML='Inteli · Career Development Lab'+
-    (preview?' <a class="action" href="/#/publicacoes">Voltar ao CDL</a>':catalog?
-      ' <button class="action" type="button" data-publication-action="logout">Encerrar sessão CDL</button>':
-      ' <button class="action" type="button" data-overlay="cdlLogin" data-payload="">Acesso CDL</button>');
+    (preview?' <a class="action" href="'+base+'/#/publicacoes">Voltar ao CDL</a>':'');
   const reviewRound=catalog&&mode==='publicacoes'&&page==='revisao'&&!value&&
     catalog.rounds.find(round=>round.id===id);
   const invalid=(mode&&!Object.hasOwn(modes,mode))||(route.mode!=='laboratorio'&&page&&page!=='inicio'&&!reviewRound&&!(page==='area'&&a&&(!value||/^[0-5]$/.test(value)))&&!(page==='cargo'&&r));
@@ -954,11 +939,6 @@ document.addEventListener('click',async event=>{
   const publicationAction=event.target.closest('[data-publication-action]');
   if(publicationAction&&catalog) {
     const action=publicationAction.dataset.publicationAction;
-    if(action==='logout'){
-      await publicationApi('session/logout',{});
-      location.assign('/');
-      return;
-    }
     publicationAction.disabled=true;
     try{
       await publicationApi('cdl/'+action,{round:publicationAction.dataset.round,version:publicationAction.dataset.version});
@@ -1026,37 +1006,6 @@ document.addEventListener('click',async event=>{
 });
 
 document.addEventListener('submit',async event=>{
-  if(event.target.id==='cdl-login'){
-    event.preventDefault();
-    const submit=event.target.querySelector('button[type=submit]');
-    submit.disabled=true;
-    try{
-      await publicationApi('session',{code:new FormData(event.target).get('code').trim()});
-      const confirmed=await publicationApi('session');
-      if(confirmed.role!=='CDL'){
-        const fallback=document.querySelector('#cdl-open-tab');
-        const link=fallback.querySelector('a');
-        const url=new URL(cdlReturn,location.origin);
-        if(url.pathname==='/'){
-          url.searchParams.set('acesso','cdl');
-          link.href=url.href;
-        }else{
-          link.href='/?acesso=cdl&destino='+encodeURIComponent(previewQuery.get('destino'));
-        }
-        fallback.hidden=false;
-        throw new Error('O navegador bloqueou a sessão nesta visualização.');
-      }
-      const destination=cdlEntry?cdlReturn:'/#/publicacoes';
-      if(destination.startsWith('/#/')){
-        history.replaceState(null,'',destination);
-        location.reload();
-      }else location.replace(destination);
-    }catch(error){
-      document.querySelector('#cdl-login-message').textContent=error.message;
-      submit.disabled=false;
-    }
-    return;
-  }
   if(!event.target.matches('[data-graph-query]')) return;
   event.preventDefault();
   const a=areas.find(a=>a.id===(opened?.kind==='graph'?opened.payload.split(':')[0]:route.mode==='laboratorio'?state.labArea:route.id));
@@ -1166,7 +1115,6 @@ window.addEventListener('hashchange',()=>{
   showRouteContext();
 });
 render(false);
-if(cdlEntry&&session.role==='Viewer')openOverlay('cdlLogin','',document.querySelector('[data-overlay="cdlLogin"]'));
 if(route.query.has('sec')||route.query.has('perfil')||route.page==='cargo'||route.value&&route.value!=='0') showRouteContext();
 
 async function refreshCurrentPublication() {
@@ -1174,7 +1122,7 @@ async function refreshCurrentPublication() {
   try{
     const next=await publicationApi('publication/current');
     if(next.edition===publication.edition)return;
-    if(dialog.open&&opened?.kind!=='cdlLogin')dialog.close();
+    if(dialog.open)dialog.close();
     applyPublication(next);
     render(false);
   }catch{ /* The last successful response remains available during an interruption. */ }

@@ -4,28 +4,36 @@ Exportação da implementação atual do protótipo CDL Inteli. O conteúdo, os 
 
 ## Executar localmente
 
-Pré-requisitos: **Node.js 22+** com npm e **Python 3**. Extraia o ZIP e abra um terminal na pasta `P02`.
+Pré-requisitos: **Node.js 22+** com npm e **Python 3**. Na pasta do protótipo:
 
 ```sh
+npm ci
 npm start
 ```
 
-Abra `http://127.0.0.1:3000/` para o Viewer. Para o CDL, abra `http://127.0.0.1:3000/?acesso=cdl` ou use **Acesso CDL** no rodapé. O terminal mostra dois códigos temporários gerados para a sessão local. O código de leitura dá acesso à análise e revisão. O código CDL permite testar aprovação e publicação simuladas.
+O Viewer e o CDL são separados **apenas pela rota**. Não há login, código de acesso nem botões que levem de um ambiente ao outro.
 
-A execução do site funciona com os arquivos extraídos e os dois runtimes. O Playwright é uma dependência de desenvolvimento para os testes no navegador. Para escolher outra porta, use `npm start -- --port 3100`. Para alternar o arquivo de estado, use `--state caminho.json`. Por padrão, o estado é criado em `.local/publicacoes.json` quando uma ação de escrita ocorre. A chave de sessão é gerada para cada execução, e o arquivo local preserva as publicações da simulação. O servidor aceita `PYTHON`, `CDL_DEMO_CODE` e `CDL_READ_CODE` como variáveis de ambiente opcionais.
+| Ambiente | Endereço |
+| --- | --- |
+| Viewer | `http://127.0.0.1:3000/` |
+| CDL | `http://127.0.0.1:3000/cdl/` |
+
+Para escolher outra porta, use `npm start -- --port 3100`. Para alternar o arquivo de estado, use `--state caminho.json`. Por padrão, o estado é criado em `.local/publicacoes.json` quando uma ação de escrita ocorre, e preserva as publicações da simulação. O servidor aceita `PYTHON` como variável de ambiente opcional.
+
+A separação por rota é demonstrativa: qualquer pessoa que digite `/cdl/` acessa o CDL. Veja [GOVERNANCA.md](GOVERNANCA.md).
 
 ## Rotas
 
-| Tela | Caminho |
-| --- | --- |
-| Estudo e Viewer | `/#/prototipo` |
-| Área de atuação | `/#/prototipo/area/dados` |
-| Comparação histórica CDL | `/?acesso=cdl&destino=p08` |
-| Laboratório histórico CDL | `/?acesso=cdl&destino=historico` |
-| Laboratórios CDL | `/experimentos/#/lab-01` a `/experimentos/#/lab-04` |
-| Laboratório P02 e wireframes | `/#/laboratorio` e `/#/wireframes` |
-| Gestão de publicações | `/?acesso=cdl&destino=publicacoes` |
-| Revisão da rodada Alfa | `/#/publicacoes/revisao/alfa` |
+| Tela | Viewer | CDL |
+| --- | --- | --- |
+| Estudo | `/#/prototipo` | `/cdl/#/prototipo` |
+| Área de atuação | `/#/prototipo/area/dados` | `/cdl/#/prototipo/area/dados` |
+| Comparação histórica (P08) | | `/cdl/experimentos/#/p08` |
+| Laboratório histórico | | `/cdl/experimentos/#/lab-historico` |
+| Laboratórios | | `/cdl/experimentos/#/lab-01` a `lab-04` |
+| Laboratório P02 e wireframes | | `/cdl/#/laboratorio` e `/cdl/#/wireframes` |
+| Gestão de publicações | | `/cdl/#/publicacoes` |
+| Revisão da rodada Alfa | | `/cdl/#/publicacoes/revisao/alfa` |
 
 ## Build e testes
 
@@ -42,7 +50,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-No Linux, se faltarem bibliotecas de sistema para o navegador, use `npx playwright install --with-deps chromium`. Os testes no navegador abrem um servidor separado, com códigos temporários e estado descartável, e exercitam Viewer, CDL, histórico, laboratórios, revisão, exportação e publicação simulada.
+No Linux, se faltarem bibliotecas de sistema para o navegador, use `npx playwright install --with-deps chromium`. Os testes no navegador abrem um servidor separado, com estado descartável, e exercitam Viewer, CDL, histórico, laboratórios, revisão, exportação e publicação simulada.
 
 ## Estrutura e decisões
 
