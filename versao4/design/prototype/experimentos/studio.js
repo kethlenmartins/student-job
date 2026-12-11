@@ -42,8 +42,8 @@ const opts=values=>values.map(v=>[v,v]);
 const groupButtons=(items,active,attr)=>'<div class="segment">'+items.map(([v,label])=>button(label,attr+'="'+e(v)+'" aria-pressed="'+(v===active)+'"','')).join('')+'</div>';
 const fields=content=>'<div class="lab-fields">'+content+'</div>';
 const empty=message=>'<div class="empty" role="status">'+e(message)+'</div>';
-const panel=(id,title,body,desc='')=>'<section id="'+id+'" class="panel studio-panel" aria-labelledby="'+id+'-title"><h2 id="'+id+'-title" tabindex="-1">'+e(title)+'</h2>'+
-  (desc?'<p class="muted studio-desc">'+e(desc)+'</p>':'')+body+'</section>';
+const panel=(id,title,body)=>'<section id="'+id+'" class="panel studio-panel" aria-labelledby="'+id+'-title"><h2 id="'+id+'-title" tabindex="-1">'+e(title)+'</h2>'+
+  body+'</section>';
 const table=(caption,headers,rows)=>'<div class="scroll"><table><caption>'+e(caption)+'</caption><thead><tr>'+headers.map(h=>'<th scope="col">'+e(h)+'</th>').join('')+
   '</tr></thead><tbody>'+rows.map(([h,...cells])=>'<tr><th scope="row">'+e(h)+'</th>'+cells.map(c=>'<td>'+e(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 const labelRows=(data,limit)=>data.rows.slice(0,limit).map(r=>[r.label,...r.values.map(v=>valueText(v,data.unit))]);
@@ -58,9 +58,9 @@ function prototypeLinks() {
 }
 
 
-function intro(code,title,description) {
+function intro(code,title) {
   return (code==='P08'?'':'<nav class="wrap breadcrumb" aria-label="Caminho da página"><ol><li><a href="../">Explorador de áreas</a></li><li><span aria-current="page">'+e(code)+'</span></li></ol></nav>')+
-    '<header class="page-intro"><div class="wrap"><div class="eyebrow">'+e(code)+' · PROTOTIPAÇÃO</div><h1>'+e(title)+'</h1>'+(description?'<p>'+e(description)+'</p>':'')+'</div></header>';
+    '<header class="page-intro"><div class="wrap"><div class="eyebrow">'+e(code)+' · PROTOTIPAÇÃO</div><h1>'+e(title)+'</h1></div></header>';
 }
 function render() {
   const active=document.activeElement;
@@ -137,7 +137,7 @@ function labOne() {
     (c.source==='fixture'&&!h?select('Filtrar rodada','round',[['','Todas'],...rounds.map(r=>[r.id,r.name])],c.round,'lab'):'')+
     (c.source==='fixture'?select('Filtrar modalidade','mode',[['','Todas'],...opts(['Presencial','Híbrido','Remoto'])],c.mode,'lab'):'')+
     select('Visualizações lado a lado','count',[['2','Duas'],['3','Três']],c.count,'lab');
-  return intro('LAB-01','Laboratório de visualizações','Compare alternativas com a mesma pergunta, população e unidade.')+'<div class="wrap studio-body"><p><a class="action" href="#/lab-historico">Experimentar visualizações históricas</a></p>'+
+  return intro('LAB-01','Laboratório de visualizações')+'<div class="wrap studio-body"><p><a class="action" href="#/lab-historico">Experimentar visualizações históricas</a></p>'+
     panel('config','Configuração',fields(config)+'<div class="toggle-row">'+[['labels','Rótulos'],['legend','Legenda'],['table','Tabela']].map(([key,label])=>
       '<label><input type="checkbox" data-group="lab" data-key="'+key+'" '+(c[key]?'checked':'')+'> '+label+'</label>').join('')+'</div>')+
     '<div class="data-context">'+(c.source==='fixture'?synthetic:real)+' <span>'+format(data.population)+' vagas na população'+(data.eligible!==undefined?' · '+format(data.eligible)+' com salário':'')+'</span>'+
@@ -209,7 +209,7 @@ function historyContext(ready) {
 function historicalLab() {
   const key=new URLSearchParams(location.hash.split('?')[1]).get('indicador');
   const metric=Object.hasOwn(indicators,key)?key:'areas';
-  return intro('LAB','Visualizações históricas','Compare alternativas usando os mesmos valores, rodadas e filtros.')+
+  return intro('LAB','Visualizações históricas')+
     '<div class="wrap studio-body">'+panel('historic-lab',indicators[metric][0],
       '<nav class="segment history-lab-nav" aria-label="Indicadores">'+Object.entries(indicators).map(([id,[name]])=>
         '<a class="action" href="#/lab-historico?indicador='+id+'" '+(id===metric?'aria-current="page"':'')+'>'+e(name)+'</a>').join('')+'</nav>'+
@@ -403,12 +403,12 @@ function labTwo() {
     button('Limpar todos','data-clear-all')+'</div>'+
     (f.issue?'<p class="context-note" role="status">'+e(f.issue)+'</p>':'');
   const charts=rows.length?filteredCharts(rows,population):empty('Nenhum resultado. Limpe filtros ou teste a combinação OR.');
-  return intro('LAB-02','Laboratório de filtros','Experimente contextos globais, filtros locais e seleção direta nas visualizações.')+
+  return intro('LAB-02','Laboratório de filtros')+
     '<div class="wrap studio-body">'+panel('filter-settings','Configuração do experimento',fields(settings))+
     (f.layout==='side'?'<div class="studio-sidebar">'+panel('local-filter','Filtros locais',filterControls())+'<div>'+applied+charts+'</div></div>':
       panel('local-filter','Filtros locais',controls+applied)+
       (f.layout==='section'?'<details class="panel section-filter" open><summary>Filtros da seção de áreas</summary>'+filterControls()+'</details>':'')+charts)+
-    '<p class="muted">O cruzamento por vaga desta tela usa exclusivamente registros hipotéticos. O contexto global e a seleção no gráfico são aplicados conjuntamente. Em OR, basta uma dimensão local corresponder. Dentro de uma seleção múltipla, vale qualquer item marcado.</p></div>';
+    '<details class="more"><summary>Como os filtros combinam</summary><p>O contexto global e a seleção no gráfico são aplicados juntos. Em OR, basta uma dimensão local corresponder. Em seleção múltipla, vale qualquer item marcado.</p></details></div>';
 }
 
 function interactionData() {
@@ -429,20 +429,20 @@ function labThree() {
   const c=state.interaction,{data,chosen,column}=interactionData();
   const graph=interactionGraph();
   const selected=graph.rows.find(r=>r.label===c.node);
-  return intro('LAB-03','Laboratório de interações','Explore os detalhes sem perder o recorte atual.')+
+  return intro('LAB-03','Laboratório de interações')+
     '<div class="wrap studio-body"><div class="data-context">'+synthetic+'<strong>'+format(chosen.length)+' vagas no recorte</strong></div>'+
     panel('inter-detail','Explorar por área e cargo','<nav class="interaction-crumb" aria-label="Níveis do detalhamento">'+
       button('Todas as áreas','data-drill="reset"')+(c.mark?button(c.mark,'data-drill="area"'):'')+
       (c.role?'<span aria-current="page">'+e(c.role)+'</span>':'')+'</nav>'+
       '<div class="actions">'+overlayButton('interChart','Ampliar gráfico')+overlayButton('interTable','Consultar tabela completa')+
       overlayButton('drawer','Abrir painel lateral')+overlayButton('entities','Comparar entidades')+
-      '<details class="filter-popover"><summary class="action">Como interagir</summary><div class="panel">Passe o mouse para ver valores. Use clique ou Enter para detalhar a marca. O caminho acima retorna ao nível anterior.</div></details></div>'+
+      '</div>'+
       draw('horizontal',data,{labels:true,clickKey:column==='level'?'':column})+
-      '<div class="chips">'+data.rows.map(r=>column==='level'?'<span>'+e(r.label)+'</span>':button(r.label,'data-mark="'+e(r.label)+'" data-dimension="'+column+'"')).join('')+'</div>', 'Vagas por '+dimensions[column].toLowerCase()+'. A seleção também muda a rede abaixo.')+
+      '<div class="chips">'+data.rows.map(r=>column==='level'?'<span>'+e(r.label)+'</span>':button(r.label,'data-mark="'+e(r.label)+'" data-dimension="'+column+'"')).join('')+'</div>')+
     panel('inter-graph','Navegar por relações',fields(select('Tipo de competência','graphDepth',[['hard','Hard skills'],['soft','Soft skills']],c.graphDepth,'interaction'))+
       draw('radial',graph,{labels:true})+chartTable(graph,'Contagens de coocorrência')+
       (selected?'<p class="status-explanation"><strong>'+e(selected.label)+'</strong> · '+selected.values.filter((v,i)=>v&&graph.series[i]!==selected.label).length+' conexões com outras competências no recorte.</p>':'')+
-      overlayButton('interGraph','Explorar rede em modal'),'Arestas mostram coocorrências simuladas. Use os nós ou a tabela para consultar os vínculos.')+
+      overlayButton('interGraph','Explorar rede em modal'))+
     panel('kg-lab','Laboratório de grafos','<div data-kg-lab-slot></div>')+'</div>';
 }
 
@@ -461,12 +461,12 @@ function labFour() {
   const group='<div class="dashboard-cards '+selected+'">'+panel('dash-area','Áreas de atuação',draw('horizontal',area,chartOpts))+
     panel('dash-senior','Senioridade',draw('stack100',senior,chartOpts))+
     panel('dash-geo','Geografia',draw('geoRank',geo,chartOpts))+'</div>';
-  return intro('LAB-04','Composição de dashboards','Compare hierarquia, densidade e leitura, mantendo a mesma população.')+'<div class="wrap studio-body">'+
+  return intro('LAB-04','Composição de dashboards')+'<div class="wrap studio-body">'+
     panel('layouts','Organização',fields(select('Composição','layout',layouts,selected,'dashboard'))+
       (selected==='side'?'':filters)+'<div class="data-context">'+synthetic+'<strong>'+format(rows.length)+' vagas · Rodada Beta · B2</strong></div>')+
     (selected==='anchors'?sticky([['dash-area','Áreas'],['dash-senior','Senioridade'],['dash-geo','Geografia']]):'')+
     (selected==='side'?'<div class="studio-sidebar">'+panel('dash-filters','Filtros',filters)+group+'</div>':group)+
-    '<p class="muted">Compare leitura inicial, rolagem, densidade e responsividade. A visualização dos rótulos varia com a composição.</p></div>';
+    '</div>';
 }
 
 function overlayContents(key,payload) {

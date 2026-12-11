@@ -227,14 +227,14 @@ function panel(spec,state) {
     (spec.lab?selection('Visualização alternativa','alternate',[['','Nenhuma'],...views.map(v=>[v,chartNames[v]])]):'')+
     roundsControl+
     '<details data-hist-details="entities"><summary>Categorias ('+(state.entities.length||'todas')+')</summary><div class="hist-checks">'+checks('entities',(data.all||data.rows).map(r=>[r.label,r.label]),state.entities)+'</div></details></div>'+
-    '<p class="data-note"><strong>'+e(data.real?'Dados reais transcritos · Relatório técnico de 2026':'Dados sintéticos · laboratório do CDL')+'</strong> · '+e(label)+'</p>'+
+    '<div class="data-note"><strong>'+e(data.real?'Dados reais transcritos · Relatório técnico de 2026':'Dados sintéticos · laboratório do CDL')+'</strong> · '+e(label)+
+      (data.status==='Comparável'?'<details class="more"><summary>Comparabilidade</summary><p>'+e(data.reason)+'</p>'+
+        (spec.metric==='remuneracao'?'<p>Salários observados nas vagas simuladas; médias de guias externos têm outra definição.</p>':'')+'</details>':'')+'</div>'+
+    (data.status!=='Comparável'?'<p class="data-note" role="status"><strong>'+e(data.status??'Comparabilidade')+'</strong> · '+e(data.reason)+'</p>':'')+
     (spec.notice?'<p class="data-note" role="status">'+e(spec.notice)+'</p>':'')+
-    (state.rounds.length>8?'<p class="data-note">Em telas estreitas, deslize o gráfico para ver todas as rodadas.</p>':'')+
-    (spec.metric==='remuneracao'?'<p class="data-note">Histórico de salários observados nas vagas simuladas. Médias de guias externos pertencem à visão da rodada, com outra definição.</p>':'')+
-    '<p class="data-note">'+e(data.reason)+'</p>'+
     (!state.rounds.length?'<p class="empty" role="status">Selecione ao menos uma rodada.</p>':!data.rows.length?'<p class="empty" role="status">Série indisponível para esta fonte e este recorte. Selecione dados sintéticos para ensaiar a visualização.</p>':
       '<div class="hist-visuals">'+[state.view,...(spec.lab&&state.alternate?[state.alternate]:[])].map(view=>'<figure><figcaption>'+e(chartNames[view])+'</figcaption>'+renderHistoricalChart(view,data,limit)+'</figure>').join('')+'</div>'+
-      (data.rows.length>limit?'<p class="data-note">O gráfico mostra '+limit+' de '+data.rows.length+' categorias. Selecione categorias para explorar as demais.</p>':'')+
+      (data.rows.length>limit?'<p class="data-note">'+limit+' de '+data.rows.length+' categorias</p>':'')+
       '<div class="hist-actions"><button class="action" data-hist-action="amplify">Ampliar</button> <button class="action" data-hist-action="csv">Exportar CSV</button></div>'+
       '<details data-hist-details="table"><summary>Ver tabela de dados</summary>'+table(data)+'</details>')+
     '<details data-hist-details="coverage"><summary>Fonte e cobertura</summary><ul>'+coverage+'</ul></details>';

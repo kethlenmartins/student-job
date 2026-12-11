@@ -401,7 +401,7 @@ function aiMarket() {
 function areaAI(a) {
   return metrics([['Vagas com foco em IA',pct(aiByArea2026[a.id])]])+
     dataNote(publication.synthetic?'Dados da rodada simulada':'Relatório técnico V3 · julho de 2026')+
-    dataNote('A distribuição por faixa salarial com e sem IA não foi publicada por área.')+
+    dataNote('Faixa salarial com e sem IA: não publicada por área.')+
     overlayButton('syntheticAiSalaries','Ver cruzamento simulado',a.id);
 }
 
@@ -512,9 +512,9 @@ function methodology(showNotes=true) {
     '<ol class="methodology-grid">'+layers.map(([method,value,unit,title])=>
       '<li class="methodology-card"><p class="eyebrow">'+method+'</p><p class="methodology-stat"><strong>'+value+'</strong><span>'+unit+'</span></p><h3>'+title+'</h3></li>'
     ).join('')+'</ol>'+
-    (showNotes?'<p class="muted">O estudo usa o Índice de Vagas para distribuição, senioridade e competências. Os indicadores de inglês e IA abrangem o conjunto do estudo.</p>'+
-    '<ul class="methodology-links"><li><a href="https://www.inteli.edu.br/estudo-de-carreiras-em-tecnologia-2026/">Estudo de Carreiras em Tecnologia</a></li><li><a href="https://kethlenmartins.github.io/student-job/">Relatório preliminar</a></li></ul>'+
-    '<details class="data-alternative"><summary>Como interpretar os dados do P02</summary><dl>'+
+    (showNotes?'<ul class="methodology-links"><li><a href="https://www.inteli.edu.br/estudo-de-carreiras-em-tecnologia-2026/">Estudo de Carreiras em Tecnologia</a></li><li><a href="https://kethlenmartins.github.io/student-job/">Relatório preliminar</a></li></ul>'+
+    '<details class="data-alternative"><summary>Como interpretar os dados</summary><dl>'+
+    '<div><dt>Base do estudo</dt><dd>O Índice de Vagas sustenta distribuição, senioridade e competências. Os indicadores de inglês e IA abrangem o conjunto do estudo.</dd></div>'+
     layers.map(([, , ,title,description])=>'<div><dt>'+title+'</dt><dd>'+description+'</dd></div>').join('')+
     '<div><dt>Como ler os percentuais</dt><dd>O filtro de vagas júnior seleciona áreas e preserva a base de cálculo original. As somas dos níveis publicados variam de 96% a 101%. Em Automação, o protótipo usa os 50% de Pleno/Sênior da seção de áreas. O painel geral informa 53%. As bases de cálculo por área, os microdados e os cruzamentos por cargo estão indisponíveis nesta versão.</dd></div>'+
     '<div><dt>Remuneração</dt><dd>O Guia Salarial Robert Half 2026 fornece as médias mensais externas, transcritas do relatório. Nos perfis, a referência é associada pelo nome do cargo quando há correspondência.</dd></div>'+
@@ -579,13 +579,14 @@ function detail(a) {
       ['salaryLevel','Senioridade salarial',[['','Todas'],...altLevels.map((x,i)=>[String(i),x])]],
       ...(state.persona==='CDL'?[['salaryRole','Cargo na remuneração',[['','Todos'],...salarios[a.id].roles.map(r=>[r.role,r.role])]]]:[])])+
       salaryDots(a,state.salaryRole,state.salaryLevel,false))+
-    '<div class="columns integrated-columns">'+section('ingles','Inglês na área',empty('Cruzamento indisponível','A fonte não publica percentuais de inglês para esta área.'))+
+    '<div class="columns integrated-columns">'+section('ingles','Inglês na área',empty('Cruzamento indisponível','Não publicado para esta área.'))+
     section('ia','Salários e IA na área',areaAI(a)+
       '<a class="action" href="'+href(journeyMode(),{sec:'ia'})+'">Ver indicadores gerais de IA</a>')+'</div>'+
-    section('setores','Setores econômicos relacionados',empty('Cruzamento indisponível','O estudo lista contextos setoriais qualitativos. O vínculo analítico setor × área não foi publicado.')+
+    section('setores','Setores econômicos relacionados',empty('Cruzamento indisponível','Vínculo setor × área não publicado.')+
       '<a class="action" href="'+href(journeyMode(),{sec:'setores'})+'">Explorar setores no estudo</a>')+
     section('grafo','Relações da área',graph(a))+
-    section('metodologia','Metodologia, fontes e cobertura','<p>Área publicada no Índice de Vagas, coletado de abril a junho de 2025, edição 2026. Competências técnicas são exemplos. A remuneração apresenta médias mensais de referência externa do Guia Salarial Robert Half 2026. Os principais cargos e seus vínculos no grafo são simulados.</p>'+
+    section('metodologia','Fonte e cobertura','<p>Índice de Vagas · abril a junho de 2025 · edição 2026</p>'+
+      '<details class="more"><summary>Cobertura e limites</summary><p>Competências técnicas são exemplos. A remuneração usa médias mensais de referência externa (Guia Salarial Robert Half 2026). Os principais cargos e seus vínculos no grafo são simulados.</p></details>'+
       notePopover('Limites da senioridade','Os valores publicados são preservados. Há divergências entre o painel geral e a seção de áreas para Automação e Segurança. A seção de áreas é a referência adotada aqui.')+
       '<a class="action" href="'+href(journeyMode(),{sec:'metodologia'})+'">Consultar fontes do estudo</a>')+'</div>';
 }
@@ -598,8 +599,7 @@ function rolePanel(a,r) {
     '<h3>Senioridade simulada</h3>'+seniority([{name:r.nome,values:r.senioridade}],'Empilhadas',altLevels)+
     '<div class="columns"><div><h3>Hard skills simuladas</h3>'+tags(r.hard)+'</div><div><h3>Soft skills simuladas</h3>'+tags(r.soft)+'</div></div>'+
     '<h3>Remuneração</h3>'+salaryDots(a,r.nome)+
-    '<h3>Inglês e IA</h3><p>Marcadores simulados deste perfil: '+(r.ingles?'inglês presente':'sem marcador de inglês')+' · '+(r.ia?'menção à IA presente':'sem marcador de IA')+'. Frequências reais indisponíveis.</p>'+
-    '<h3>Relações</h3><p>As competências deste perfil têm vínculos simulados no grafo da área.</p>'+
+    '<h3>Inglês e IA</h3><p>'+(r.ingles?'Inglês':'Sem inglês')+' · '+(r.ia?'Menção à IA':'Sem menção à IA')+'</p>'+
     overlayButton('graph','Explorar relações',a.id+':'+r.id);
 }
 
@@ -691,7 +691,7 @@ function laboratory() {
     [()=>salaryDots(a),()=>boxplot()],
   ];
   const comparison=(title,pro,con,fit,body)=>'<section class="panel"><h3>'+title+'</h3>'+body+'<dl class="notes"><dt>Vantagem</dt><dd>'+pro+'</dd><dt>Limitação</dt><dd>'+con+'</dd><dt>Adequação</dt><dd>'+fit+'</dd></dl></section>';
-  return pageIntro('P02 · LABORATÓRIO','Laboratório de visualizações','Compare representações para a mesma pergunta de exploração.')+
+  return pageIntro('P02 · LABORATÓRIO','Laboratório de visualizações')+
     '<div class="wrap body"><p><a class="action" href="'+base+'/experimentos/#/lab-historico">Experimentar visualizações históricas</a> <a class="action" href="#/wireframes">Wireframes</a></p><div class="section-top"><div>'+heading(title,question)+'</div><div class="filters"><label>Comparação'+select('lab',comparisons.map((c,i)=>[String(i),c[0]]),'Comparação')+'</label>'+
     (index>=3?'<label>Área'+select('labArea',areas.map(a=>[a.id,a.nome]),'Área no laboratório')+'</label>':'')+'</div></div>'+
     (index===5?'<section class="panel">'+graph(a,true)+'</section><div class="columns section">'+comparison(left,leftPro,leftCon,leftFit,'')+comparison(right,rightPro,rightCon,rightFit,'')+'</div>':'<div class="columns lab-columns">'+comparison(left,leftPro,leftCon,leftFit,visuals[index][0]())+comparison(right,rightPro,rightCon,rightFit,visuals[index][1]())+'</div>')+
@@ -851,7 +851,7 @@ function render(keepFocus=true) {
   const invalid=(mode&&!Object.hasOwn(modes,mode))||(route.mode!=='laboratorio'&&page&&page!=='inicio'&&!reviewRound&&!(page==='area'&&a&&(!value||/^[0-5]$/.test(value)))&&!(page==='cargo'&&r));
   const body=invalid?breadcrumbs([{label:'Página indisponível'}])+'<div class="wrap body"><div class="route-error" role="alert"><strong>Endereço indisponível</strong><p>Abra o Estudo de Carreiras em Tecnologia para retomar a exploração.</p></div></div>':
     route.mode==='publicacoes'?(reviewRound?publicationReview(reviewRound):publicationManagement()):route.mode==='laboratorio'?(hasStudyData()?laboratory():archiveOverview()):page==='area'||page==='cargo'?detail(a):overview();
-  main.innerHTML=(route.mode==='wireframes'?'<div class="wire-notice"><div class="wrap">Wireframes navegáveis · Estrutura, hierarquia e percurso de exploração</div></div>':'')+notices+(preview?'<div class="wrap context-note" role="status">Prévia CDL · '+safe(publication.edition)+'</div>':'')+body;
+  main.innerHTML=(route.mode==='wireframes'?'<div class="wire-notice"><div class="wrap">Wireframes</div></div>':'')+notices+(preview?'<div class="wrap context-note" role="status">Prévia CDL · '+safe(publication.edition)+'</div>':'')+body;
   mountGraphs();
   mountReview();
   if(sig?.length) {

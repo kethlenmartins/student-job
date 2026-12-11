@@ -270,7 +270,7 @@ function geography(type,data,opts) {
     return '<g '+action(opts.clickKey,r.label)+'>'+circle((lon+75)*8,(6-lat)*8,Math.sqrt(r.values[0]/maximum)*9,'fill="var(--chart-1)" opacity=".66" stroke="white"')+
       title(r.label+' · '+valueText(r.values[0],data.unit))+'</circle></g>';
   }).join(''):'';
-  return plot(paths+points,342,345)+(opts.legend?'<p class="muted">Cinza: sem observações no recorte. '+(type==='pointMap'?'A área do ponto representa o valor.':'A intensidade representa o valor, de 0 a '+valueText(maximum,data.unit)+'.')+'</p>':'');
+  return plot(paths+points,342,345)+(opts.legend?'<p class="muted">Cinza: sem observações · '+(type==='pointMap'?'área do ponto = valor':'escala 0–'+valueText(maximum,data.unit))+'</p>':'');
 }
 
 export function draw(type,data,opts={labels:true,legend:true}) {

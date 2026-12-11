@@ -48,3 +48,9 @@
 .kg-chg--up i{border-color:var(--success)}.kg-chg--down i{border-color:var(--danger)}
 .kg-chg--new i{border-color:var(--success);border-top-style:dashed}.kg-chg--removed i{border-color:var(--danger);border-top-style:dashed}
 .kg-chg{display:inline-flex;gap:var(--space-2);align-items:center}
+
+/* Explicações longas ficam recolhidas; só unidades, fonte e comparabilidade permanecem à vista. */
+details.more{display:inline-block;margin-left:var(--space-2);font-size:13px;vertical-align:baseline}
+details.more>summary{cursor:pointer;color:var(--muted);text-decoration:underline dotted;min-height:24px}
+details.more[open]{display:block;margin:var(--space-1) 0 0}
+details.more>p{margin:var(--space-1) 0 0;color:var(--muted)}

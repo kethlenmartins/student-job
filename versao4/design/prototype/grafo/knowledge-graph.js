@@ -267,7 +267,7 @@ export async function createKnowledgeGraph(host, dataset, options = {}) {
       return;
     }
     if (!state.selected) {
-      panel.innerHTML = '<div class="crumb">Detalhes</div><p class="muted">Selecione um nó ou uma relação.</p>';
+      panel.innerHTML = '<div class="crumb">Detalhes</div><p class="muted">' + visibleNodes().length + ' nós · ' + visibleEdges().length + ' relações</p>';
       return;
     }
     const id = state.selected, node = cy.getElementById(id), meta = nodeIndex.get(id);
