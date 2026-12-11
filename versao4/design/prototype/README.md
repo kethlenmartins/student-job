@@ -27,13 +27,13 @@ A separação por rota é demonstrativa: qualquer pessoa que digite `/cdl/` aces
 | Tela | Viewer | CDL |
 | --- | --- | --- |
 | Estudo | `/#/prototipo` | `/cdl/#/prototipo` |
-| Área de atuação | `/#/prototipo/area/dados` | `/cdl/#/prototipo/area/dados` |
+| Área de atuação, com o Knowledge Graph | `/#/prototipo/area/dados` | `/cdl/#/prototipo/area/dados` |
 | Comparação histórica (P08) | | `/cdl/experimentos/#/p08` |
 | Laboratório histórico | | `/cdl/experimentos/#/lab-historico` |
-| Laboratórios | | `/cdl/experimentos/#/lab-01` a `lab-04` |
+| Laboratórios (LAB-03 inclui o laboratório de grafos) | | `/cdl/experimentos/#/lab-01` a `lab-04` |
 | Laboratório P02 e wireframes | | `/cdl/#/laboratorio` e `/cdl/#/wireframes` |
 | Gestão de publicações | | `/cdl/#/publicacoes` |
-| Revisão da rodada Alfa | | `/cdl/#/publicacoes/revisao/alfa` |
+| Bancada de revisão da rodada Alfa ou Beta | | `/cdl/#/publicacoes/revisao/alfa` |
 
 ## Build e testes
 
@@ -41,7 +41,7 @@ A separação por rota é demonstrativa: qualquer pessoa que digite `/cdl/` aces
 npm run build
 ```
 
-O build usa `build.config.mjs` para copiar a aplicação executável para `dist/`, incluindo o servidor e seus dados. Depois do build, `npm --prefix dist start` inicia essa cópia. O código-fonte também roda diretamente com `npm start`.
+`npm run vendor` recopia a Cytoscape e as extensões de `node_modules` para `vendor/`. O build usa `build.config.mjs` para copiar a aplicação executável para `dist/`, incluindo o servidor e seus dados. Depois do build, `npm --prefix dist start` inicia essa cópia. O código-fonte também roda diretamente com `npm start`.
 
 ```sh
 npm test
@@ -55,6 +55,7 @@ No Linux, se faltarem bibliotecas de sistema para o navegador, use `npx playwrig
 ## Estrutura e decisões
 
 - `index.html`, `app.js` e `publicacao.js` contêm as rotas, a navegação e os componentes do estudo, da revisão e das publicações.
+- `grafo/` e `vendor/` contêm o componente de Knowledge Graph e a Cytoscape. `experimentos/review/` contém a bancada de revisão. A documentação da integração e das decisões está em [docs/](docs/INTEGRACAO.md).
 - `experimentos/` contém o P08, os laboratórios, os componentes históricos, os renderizadores, a base cartográfica e os testes dos modelos.
 - `prototipo/` contém o servidor de simulação de governança e os snapshots. `fixtures.js` e `experimentos/data.js` contêm os dados de exemplo. `fontes.js` e `mercado.js` contêm os agregados e referências usados no estudo.
 - `tokens-v4.css`, `style.css`, os estilos dos experimentos e `fonts/` concentram a apresentação. As licenças das fontes e da base cartográfica acompanham o código.

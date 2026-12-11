@@ -1,65 +1,72 @@
 # Relatório de validação
 
-Data: 11/12/2026. Branch `feat/cdl-viewer-prototype`. Ambiente: macOS, Node 26.3, Python 3.14.7, Chrome 158 headless conectado por CDP com perfil temporário (o Chromium do Playwright não foi instalado).
+Data: 11/12/2026. Branch `feat/cdl-viewer-prototype`. Ambiente: macOS, Node 26.3, Python 3.14.7, Chrome 158 headless conectado por CDP com perfil temporário (o Chromium do Playwright não foi instalado). Decisões e limitações: [DECISOES-REVISAO-E-GRAFO.md](DECISOES-REVISAO-E-GRAFO.md).
 
 ## Resultado
 
 | Verificação | Resultado |
 | --- | --- |
-| Integridade da exportação | Pasta `P02` idêntica ao ZIP (`diff -rq`). Cópia em `design/prototype/` idêntica antes das alterações. |
-| `npm ci` | Passou, 0 vulnerabilidades. |
-| `npm run build` | Passou (`dist/`). |
-| `npm test` (modelo e histórico) | Passou: 1.020 vagas, 34 gráficos, 12 rodadas históricas. |
-| `npm run test:browser` | Passou, código 0, 5 especificações (abaixo). A execução final foi feita com todas as alterações aplicadas. |
-| Telas capturadas | 12 rotas em desktop (1440 px) e mobile (390 px), 24 capturas. |
-| Overflow horizontal | Nenhum em nenhuma tela. |
-| Erros e avisos de console, falhas de rede, HTTP ≥ 400 | Nenhum após a correção do favicon. |
+| `npm test` (modelo e histórico) | Passou: 1.020 vagas, 34 gráficos, 12 rodadas históricas |
+| `npm run test:browser` | Passou, código 0, **7 especificações** |
+| `npm run build` | Passou; todos os imports resolvem em `dist/` |
+| Varredura de telas | **19 telas × 4 larguras (320, 390, 768, 1440 px) = 76 combinações**: 0 com estouro horizontal, 0 com erro de console, 0 com requisição falha |
+| Acessibilidade (axe-core 4.14) | Bancada (6 módulos) e grafo: 16 a 21 regras WCAG 2.x A/AA aprovadas por tela, 0 violações |
 
-### Cobertura da suíte de navegador
+### Especificações de navegador
 
 | Especificação | Valida |
 | --- | --- |
-| `tests/acesso-cdl.cjs` | Viewer em `/` e CDL em `/cdl/`: sem login, sem botões entre ambientes, links do CDL sempre dentro de `/cdl/`, Viewer sem acesso a `/api/cdl/*`, desktop e 390 px |
-| `tests/check-iteracao-2.cjs` | Filtros independentes, treemap proporcional, dados indisponíveis, comparações, CSV, âncoras, popups, tooltips, foco, Escape, rolagem, grafo, mobile |
-| `tests/historico-integrado.cjs` | Viewer, seleção independente, filtros preservados, laboratório, P08, CSV, mobile |
-| `experimentos/tests/browser.cjs` | Rotas, seleções, exportação local, duas rodadas, bloqueios, cascata, cross-filter, 390 px |
-| `tests/publicacao.cjs` | Viewer sem acesso às rotas do CDL, prévia, duas publicações com ↑ ↓ →, dados antigos preservados |
+| `tests/acesso-cdl.cjs` | Viewer em `/` e CDL em `/cdl/`: sem login, sem botões entre ambientes, links do CDL sempre dentro de `/cdl/`, barra do Viewer só com "Estudo" |
+| `tests/check-iteracao-2.cjs` | Filtros, treemap, comparações, CSV, popups, tooltips, foco, grafo na área e no laboratório, mobile |
+| `tests/historico-integrado.cjs` | Viewer, seleção independente, filtros, laboratório, P08, CSV, mobile |
+| `experimentos/tests/browser.cjs` | Rotas, seleções, exportação, duas rodadas, bloqueios, cascata, cross-filter, 390 px |
+| `tests/grafo.cjs` | Veja abaixo |
+| `tests/revisao.cjs` | Veja abaixo |
+| `tests/publicacao.cjs` | Viewer sem acesso às rotas do CDL, prévia em nova aba, bloqueadores impedem a revisão, exportação do CSV Gold, curadoria, Revisada → Aprovada → Publicada (aprovar não publica), duas publicações com ↑ ↓ →, versão publicada somente leitura (409) |
 
-### Itens do pedido
+## Cobertura do que foi pedido na validação
 
 | Item | Como foi validado |
 | --- | --- |
-| Instalação, build, rotas, navegação | Passos acima e captura das 11 rotas |
-| Renderização dos gráficos | Capturas e suíte (treemap, barras, mapa, grafo, boxplot) |
-| Filtros e alternância histórica | Suítes `check-iteracao-2` e `historico-integrado` |
-| Seleção de rodadas no CDL | Suíte e sondagem: o P08 lista Alfa, Beta, Gama e Delta |
-| Restrições do Viewer | Sem seletor de rodadas; 403 em `/api/cdl/*` e nos arquivos do CDL; prévia sem alterar a vigência |
-| Fluxo de publicação simulado | `publicacao.cjs` |
-| Responsividade | 390 px em todas as rotas, sem overflow |
-| Erros de console | Coletados em todas as capturas |
-| Delta comparável | P08 Gama × Delta: vagas 270 → 300; Dados +5,2 pp; inglês +13,1 pp; IA +12,7 pp |
-
-## Mudança posterior: ambientes só por rota
-
-Depois da primeira validação, o login por código e os botões entre Viewer e CDL foram removidos (Viewer em `/`, CDL em `/cdl/`). O servidor, o cliente e os cinco testes foram adaptados, o `acesso-cdl.cjs` foi reescrito e **a suíte, os testes de modelo e as capturas foram refeitos**: código 0 e 24 capturas sem overflow nem erros de console. O novo teste de rota apontou um link que escapava de `/cdl/` (logotipo de `experimentos/index.html`), já corrigido.
-
-Em seguida, a pré-visualização passou a abrir em outra aba (confirmado com clique real: a aba original permanece em `/cdl/#/publicacoes`) e o Viewer ganhou uma barra própria só com "Estudo". Suíte completa e 24 capturas refeitas, sem erros.
+| Arraste de nós com mouse | `grafo.cjs`: só o nó arrastado muda de posição, no Viewer e no CDL |
+| Arraste com toque | `grafo.cjs`: gesto de dedo por CDP (`touchStart`, `touchMove`, `touchEnd`) em contexto móvel; só o nó arrastado se move |
+| Preservação de posições | `grafo.cjs`: selecionar nó e aresta, expandir, recolher, reabrir, filtrar tipo, relação e peso, buscar e tela cheia não movem os nós já visíveis |
+| Filtros do grafo | Tipo de nó, relação e peso mínimo |
+| Seleção e expansão | Nó, aresta, expandir e recolher vizinhança, busca que revela o caminho até uma entidade oculta |
+| Fixar, layouts, restaurar | Nó fixo não se move, nem ao trocar o layout; Dagre, fCoSE, restaurar devolve o nó |
+| Tabela acessível, tela cheia | `grafo.cjs` |
+| Laboratório de grafos | Conjuntos de 150, 600 e 1.500 nós, densidade, tamanho dos nós, rótulos, medição de quadros, legenda de variação histórica |
+| Curadoria individual e em lote | `revisao.cjs`: aprovar, alterar, agrupar, criar cargo, revisar área, aprovar e rejeitar termos, associar |
+| Atualização dos indicadores | `revisao.cjs`: a Gold sobe, o contador de bloqueadores cai e a área tratada acompanha o cargo canônico |
+| Separação candidata × vigente | `revisao.cjs`: a publicação vigente é idêntica antes e depois da curadoria; o Viewer recebe 403 no estado de trabalho e na bancada |
+| Fluxo de aprovação e publicação | `revisao.cjs` e `publicacao.cjs`: bloqueadores, revisada, resumo, aprovada, publicada; alterar depois de revisar ou aprovar invalida; reabrir; o servidor recusa transições fora de ordem (409) |
+| Responsividade 320, 390, 768, 1440 | Varredura das 19 telas; `grafo.cjs` e `revisao.cjs` repetem nas telas novas |
+| Sem cortes horizontais | `scrollWidth − innerWidth ≤ 0` em todas as combinações |
+| Acessibilidade | axe-core na bancada e no grafo |
+| Ausência de regressões | As cinco especificações originais continuam verdes, adaptadas apenas onde a interface mudou de propósito (login por rota, revisão, grafo) |
 
 ## Ocorrências durante a validação
 
-1. A primeira execução da suíte falhou em `browser.cjs`, que esperava `720 de 720`. Era consequência esperada da Delta (agora 1.020). Expectativa atualizada, aplicação sem defeito.
-2. O Viewer em desktop registrava um erro de console por `GET /favicon.ico` (403). Corrigido (ver `INTEGRACAO.md`, problema 1).
-3. Em uma execução apareceu `BrokenPipeError` no log do servidor Python, quando o navegador cancela uma requisição. Não se repetiu na execução seguinte e não afetou resultado.
+Os testes encontraram defeitos reais, todos corrigidos:
+
+1. O cache de posição do contêiner da Cytoscape fazia os cliques errarem o alvo quando algo acima do canvas mudava de altura.
+2. Enter na busca do grafo disparava a busca duas vezes e recentralizava depois de "Ajustar".
+3. Animações de pan e zoom sobrescreviam o ajuste em curso.
+4. O texto "Carregando…" removia, sem querer, a linha de status do grafo.
+5. Estouro horizontal em 320 px, anterior a esta etapa (colunas `1fr` e um `select` de largura `max-content`).
+6. Um aviso de "Método B" ficou recolhido na simplificação; avisos de comparabilidade só podem ser recolhidos quando a série é comparável.
+7. `tests/grafo.cjs` mostrou um erro do próprio teste (comparar posições de nós ocultos); o critério correto é "nós que já estavam visíveis".
 
 ## Limites desta validação
 
-- **Comparação com a versão exportada:** foi por identidade de arquivos (`diff`) e pela mesma suíte de testes. Não houve comparação visual pixel a pixel entre uma instância do export e a integrada.
-- **Navegador:** só Chrome 158 headless. Sem Firefox, WebKit nem Chrome com janela visível.
-- **Verificação visual:** inspecionei por imagem apenas a captura do P08. As demais foram validadas por texto, medidas e testes, não por revisão visual individual.
-- **Rota `/cdl/#/laboratorio`:** capturada com o título correto, mas o conteúdo não foi examinado visualmente.
-- **Dados:** `mercado.js` não foi conferido linha a linha (ver `FIXTURES-E-DADOS.md`).
-- **Segurança:** não há mais autenticação. A separação entre Viewer e CDL é só por rota e não protege nada; o protótipo é demonstrativo.
+- Só Chrome 158 headless. O toque é simulado por CDP, sem dispositivo real; sem Firefox, Safari nem leitor de tela.
+- O axe-core é uma verificação automática de um subconjunto das regras e foi aplicado à bancada e ao grafo, não à página inteira.
+- O fCoSE não foi medido em 1.500 nós. As medições de desempenho são desta máquina.
+- A comparação com a versão exportada continua por identidade de arquivos (etapa anterior) e pela suíte original, sem comparação visual pixel a pixel.
+- Revisei visualmente por imagem o grafo, a bancada e as telas das etapas anteriores citadas; as demais telas foram validadas por medidas e testes.
+- A simplificação textual foi medida em palavras visíveis (−7% nas 13 telas existentes); a avaliação de qualidade é qualitativa.
+- O servidor de demonstração na porta 3000 (iniciado por você antes das mudanças de rota) precisa ser reiniciado para refletir o código atual.
 
 ## Capturas
 
-`../homologacao/screenshots/`: `desktop-*.png` e `mobile-*.png` para `viewer-estudo`, `viewer-area-dados`, `cdl-estudo`, `lab-p02`, `cdl-comparacao-p08`, `cdl-historico`, `cdl-publicacoes`, `cdl-revisao-alfa` e `lab-01` a `lab-04`, mais `desktop-cdl-comparacao-gama-delta.png` e `relatorio-captura.json` (overflow, erros e título por tela).
+`../homologacao/screenshots/`: uma captura por tela em 390 px e em 1440 px (`390-*.png`, `1440-*.png`) para as 19 telas, mais recortes do grafo (`grafo-*`), da bancada (`revisao-*`) e `relatorio-validacao.json` com o resultado das 76 combinações.

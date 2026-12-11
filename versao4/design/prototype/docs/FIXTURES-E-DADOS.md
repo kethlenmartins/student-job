@@ -54,3 +54,25 @@ Adicionada nesta etapa em `experimentos/data.js`. Usa o mesmo gerador e a mesma 
 ## Camada de acesso aos dados
 
 Hoje os dados são importados diretamente por `app.js`, `experimentos/*.js` e `prototipo/snapshots.mjs` a partir de `fixtures.js`, `fontes.js`, `mercado.js`, `experimentos/data.js` e `experimentos/legacy.js`. A camada central única para facilitar a troca das fixtures por dados reais **não foi criada nesta etapa**: ela moveria imports em vários módulos já homologados e exigiria uma nova rodada de validação. Fica como primeira tarefa da próxima etapa (ver `INTEGRACAO.md`).
+
+## Fixtures da bancada de revisão e do grafo
+
+Todas sintéticas e determinísticas (semente fixa), rotuladas como tal na interface.
+
+| Conjunto | Arquivo | Conteúdo | Tamanho |
+| --- | --- | --- | --- |
+| Silver da Rodada Alfa e da Beta | `experimentos/review/silver.js` | As vagas da rodada (`experimentos/data.js`) mais registros que só existem na Silver: fora do escopo tech, no exterior, sem descrição, inconsistentes e com título ainda sem cargo. Empresas e descrições sintéticas | Alfa 254 registros (Gold 192 em gold-1 e 216 em gold-2); Beta 290 (Gold 220 em gold-1) |
+| Termos candidatos a competência | `silver.js` | 17 termos: possíveis sinônimos, ambíguos, candidatos novos e rejeitados, com frequência calculada sobre as vagas e contexto sintético | 17 |
+| Palavras-chave da coleta | `silver.js` | Termos de busca por área; contagem de registros calculada | 7 áreas |
+| Estado de curadoria | `prototipo/server.py` (`work`) | Por `rodada:versão`: mapeamento de títulos, cargos canônicos, decisões sobre termos, revisão e status. Separado das publicações | Dinâmico |
+| Grafo da área e de todas as áreas | `grafo/data.js` | Relações área → cargo → competência derivadas de `fixtures.js`; pesos ilustrativos | 11 e 58 nós |
+| Redes sintéticas | `experimentos/graph-lab.js` | Cargos, áreas e competências com nomes genéricos ("Cargo 001", "Hard 0001"), geradas por semente; todos os nós ligados | 150, 600 e 1.500 nós |
+| Grafo histórico por rodada | `graph-lab.js` | Pesos de cada relação calculados a partir das vagas de duas rodadas; variação aumentou, diminuiu, nova, removida ou estável | Por área |
+
+### Silver × Gold
+
+A Silver preserva todos os registros, inclusive os excluídos. A Gold é derivada: vagas elegíveis, com cargo canônico e área tratada. Registros excluídos e títulos sem cargo ficam fora da Gold até serem resolvidos, e o CSV Gold exporta apenas a Gold.
+
+### Não há mistura
+
+Nenhum dado sintético foi atribuído a rodada real. A bancada só abre as rodadas hipotéticas Alfa e Beta. Comparar a candidata sintética com a publicação vigente real é mostrado como "Não comparável".

@@ -1,0 +1,534 @@
+[
+  {
+    "width": 320,
+    "name": "viewer-estudo",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Estudo de Carreiras em Tecnologia"
+  },
+  {
+    "width": 320,
+    "name": "viewer-area-grafo",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Dados e Inteligência Artificial"
+  },
+  {
+    "width": 320,
+    "name": "cdl-estudo",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Estudo de Carreiras em Tecnologia"
+  },
+  {
+    "width": 320,
+    "name": "cdl-area-grafo",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Dados e Inteligência Artificial"
+  },
+  {
+    "width": 320,
+    "name": "cdl-comparacao-p08",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Comparação histórica"
+  },
+  {
+    "width": 320,
+    "name": "cdl-historico",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Visualizações históricas"
+  },
+  {
+    "width": 320,
+    "name": "cdl-publicacoes",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Gestão de publicações"
+  },
+  {
+    "width": 320,
+    "name": "cdl-laboratorio-p02",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de visualizações"
+  },
+  {
+    "width": 320,
+    "name": "cdl-wireframes",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Estudo de Carreiras em Tecnologia"
+  },
+  {
+    "width": 320,
+    "name": "lab-01",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de visualizações"
+  },
+  {
+    "width": 320,
+    "name": "lab-02",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de filtros"
+  },
+  {
+    "width": 320,
+    "name": "lab-03-grafos",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de interações"
+  },
+  {
+    "width": 320,
+    "name": "lab-04",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Composição de dashboards"
+  },
+  {
+    "width": 320,
+    "name": "revisao-visao-geral",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 320,
+    "name": "revisao-base-de-vagas",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 320,
+    "name": "revisao-cargos",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 320,
+    "name": "revisao-competencias",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 320,
+    "name": "revisao-qualidade",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 320,
+    "name": "revisao-comparacao",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 390,
+    "name": "viewer-estudo",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Estudo de Carreiras em Tecnologia"
+  },
+  {
+    "width": 390,
+    "name": "viewer-area-grafo",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Dados e Inteligência Artificial"
+  },
+  {
+    "width": 390,
+    "name": "cdl-estudo",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Estudo de Carreiras em Tecnologia"
+  },
+  {
+    "width": 390,
+    "name": "cdl-area-grafo",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Dados e Inteligência Artificial"
+  },
+  {
+    "width": 390,
+    "name": "cdl-comparacao-p08",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Comparação histórica"
+  },
+  {
+    "width": 390,
+    "name": "cdl-historico",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Visualizações históricas"
+  },
+  {
+    "width": 390,
+    "name": "cdl-publicacoes",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Gestão de publicações"
+  },
+  {
+    "width": 390,
+    "name": "cdl-laboratorio-p02",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de visualizações"
+  },
+  {
+    "width": 390,
+    "name": "cdl-wireframes",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Estudo de Carreiras em Tecnologia"
+  },
+  {
+    "width": 390,
+    "name": "lab-01",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de visualizações"
+  },
+  {
+    "width": 390,
+    "name": "lab-02",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de filtros"
+  },
+  {
+    "width": 390,
+    "name": "lab-03-grafos",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de interações"
+  },
+  {
+    "width": 390,
+    "name": "lab-04",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Composição de dashboards"
+  },
+  {
+    "width": 390,
+    "name": "revisao-visao-geral",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 390,
+    "name": "revisao-base-de-vagas",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 390,
+    "name": "revisao-cargos",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 390,
+    "name": "revisao-competencias",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 390,
+    "name": "revisao-qualidade",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 390,
+    "name": "revisao-comparacao",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 768,
+    "name": "viewer-estudo",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Estudo de Carreiras em Tecnologia"
+  },
+  {
+    "width": 768,
+    "name": "viewer-area-grafo",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Dados e Inteligência Artificial"
+  },
+  {
+    "width": 768,
+    "name": "cdl-estudo",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Estudo de Carreiras em Tecnologia"
+  },
+  {
+    "width": 768,
+    "name": "cdl-area-grafo",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Dados e Inteligência Artificial"
+  },
+  {
+    "width": 768,
+    "name": "cdl-comparacao-p08",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Comparação histórica"
+  },
+  {
+    "width": 768,
+    "name": "cdl-historico",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Visualizações históricas"
+  },
+  {
+    "width": 768,
+    "name": "cdl-publicacoes",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Gestão de publicações"
+  },
+  {
+    "width": 768,
+    "name": "cdl-laboratorio-p02",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de visualizações"
+  },
+  {
+    "width": 768,
+    "name": "cdl-wireframes",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Estudo de Carreiras em Tecnologia"
+  },
+  {
+    "width": 768,
+    "name": "lab-01",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de visualizações"
+  },
+  {
+    "width": 768,
+    "name": "lab-02",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de filtros"
+  },
+  {
+    "width": 768,
+    "name": "lab-03-grafos",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de interações"
+  },
+  {
+    "width": 768,
+    "name": "lab-04",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Composição de dashboards"
+  },
+  {
+    "width": 768,
+    "name": "revisao-visao-geral",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 768,
+    "name": "revisao-base-de-vagas",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 768,
+    "name": "revisao-cargos",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 768,
+    "name": "revisao-competencias",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 768,
+    "name": "revisao-qualidade",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 768,
+    "name": "revisao-comparacao",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 1440,
+    "name": "viewer-estudo",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Estudo de Carreiras em Tecnologia"
+  },
+  {
+    "width": 1440,
+    "name": "viewer-area-grafo",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Dados e Inteligência Artificial"
+  },
+  {
+    "width": 1440,
+    "name": "cdl-estudo",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Estudo de Carreiras em Tecnologia"
+  },
+  {
+    "width": 1440,
+    "name": "cdl-area-grafo",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Dados e Inteligência Artificial"
+  },
+  {
+    "width": 1440,
+    "name": "cdl-comparacao-p08",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Comparação histórica"
+  },
+  {
+    "width": 1440,
+    "name": "cdl-historico",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Visualizações históricas"
+  },
+  {
+    "width": 1440,
+    "name": "cdl-publicacoes",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Gestão de publicações"
+  },
+  {
+    "width": 1440,
+    "name": "cdl-laboratorio-p02",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de visualizações"
+  },
+  {
+    "width": 1440,
+    "name": "cdl-wireframes",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Estudo de Carreiras em Tecnologia"
+  },
+  {
+    "width": 1440,
+    "name": "lab-01",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de visualizações"
+  },
+  {
+    "width": 1440,
+    "name": "lab-02",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de filtros"
+  },
+  {
+    "width": 1440,
+    "name": "lab-03-grafos",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de interações"
+  },
+  {
+    "width": 1440,
+    "name": "lab-04",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Composição de dashboards"
+  },
+  {
+    "width": 1440,
+    "name": "revisao-visao-geral",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 1440,
+    "name": "revisao-base-de-vagas",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 1440,
+    "name": "revisao-cargos",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 1440,
+    "name": "revisao-competencias",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 1440,
+    "name": "revisao-qualidade",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  },
+  {
+    "width": 1440,
+    "name": "revisao-comparacao",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão de rodada"
+  }
+]
