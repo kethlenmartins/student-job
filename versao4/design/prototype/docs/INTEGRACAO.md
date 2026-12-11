@@ -42,6 +42,7 @@ Use um perfil temporário em `--user-data-dir`, nunca o seu perfil do Chrome.
 | Funcionalidade | Onde |
 | --- | --- |
 | Estudo de Carreiras em Tecnologia, publicação vigente apenas | `/#/prototipo` |
+| Barra de navegação própria, só com "Estudo" (sem Comparação histórica nem Publicações) | `app.js`, `publicacao.js` |
 | Sem seletor de rodadas, edições ou versões; parâmetros de rodada na URL são descartados | servidor + `app.js` |
 | Treemap de áreas, senioridade por área, inglês, IA, hard e soft skills, setores | `/#/prototipo` |
 | Variação histórica (setas) entre publicações comparáveis | publicação simulada |
@@ -57,7 +58,7 @@ Use um perfil temporário em `--user-data-dir`, nunca o seu perfil do Chrome.
 | Comparação histórica consolidada (13 seções) | `/cdl/experimentos/#/p08` |
 | Histórico integrado | `/cdl/experimentos/#/lab-historico` |
 | Gestão demonstrativa de publicações, revisão Gold, aprovação e publicação simuladas | `/cdl/#/publicacoes` |
-| Pré-visualização como Viewer (composição do Viewer dentro de `/cdl/`, com link de retorno ao CDL) | gestão de publicações |
+| Pré-visualização como Viewer, aberta em **outra aba** (`target=_blank`), com a barra do Viewer e link "Voltar ao CDL" | gestão de publicações |
 | Knowledge graph e grafos radial e hierárquico | catálogo de visualizações |
 
 ### Laboratório
@@ -106,7 +107,7 @@ Não houve alteração em `versao4/apps/web`, API, Workers, Supabase, agentes Py
 | 10 | `npm ci` avisa que `fsevents` tem script de instalação ainda não aprovado em `allowScripts` | Inofensivo; não bloqueou nada |
 | 11 | A Playwright do protótipo é 1.57.0, enquanto `apps/web` usa ^1.65.2 | Sem conflito (workspaces separados); alinhar se o protótipo for unificado |
 | 12 | Sem código de acesso, qualquer pessoa que digite `/cdl/` entra no CDL e pode aprovar e publicar na simulação. O Viewer continua sem acesso às rotas e arquivos do CDL, mas isso não é segurança | Decisão do pedido; autenticação real fica para a implementação definitiva (ver `GOVERNANCA.md`) |
-| 13 | A pré-visualização como Viewer e o link "Voltar ao CDL" ficam dentro de `/cdl/` | Mantidos por serem funcionalidade pedida; não ligam as duas rotas. Remover se for o caso |
+| 13 | A pré-visualização abre em outra aba, dentro de `/cdl/` (`/cdl/?preview=1&round=…`), e mantém o link "Voltar ao CDL" no rodapé | Funcionalidade pedida; não há link entre `/` e `/cdl/` |
 
 ## Próximas etapas propostas
 

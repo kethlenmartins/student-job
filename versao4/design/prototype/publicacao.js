@@ -12,6 +12,11 @@ export async function publicationApi(path, body) {
   return response.json();
 }
 
+// Barra do Viewer: só o estudo, sem acesso à comparação histórica nem às publicações.
+export function viewerNavigation() {
+  return '<a href="#/prototipo" aria-current="page">Estudo</a>';
+}
+
 export function cdlNavigation(active) {
   const current=key=>active===key?' aria-current="page"':'';
   return '<a href="'+base+'/#/prototipo"'+current('study')+'>Estudo</a>'+

@@ -43,6 +43,8 @@ Data: 11/12/2026. Branch `feat/cdl-viewer-prototype`. Ambiente: macOS, Node 26.3
 
 Depois da primeira validação, o login por código e os botões entre Viewer e CDL foram removidos (Viewer em `/`, CDL em `/cdl/`). O servidor, o cliente e os cinco testes foram adaptados, o `acesso-cdl.cjs` foi reescrito e **a suíte, os testes de modelo e as capturas foram refeitos**: código 0 e 24 capturas sem overflow nem erros de console. O novo teste de rota apontou um link que escapava de `/cdl/` (logotipo de `experimentos/index.html`), já corrigido.
 
+Em seguida, a pré-visualização passou a abrir em outra aba (confirmado com clique real: a aba original permanece em `/cdl/#/publicacoes`) e o Viewer ganhou uma barra própria só com "Estudo". Suíte completa e 24 capturas refeitas, sem erros.
+
 ## Ocorrências durante a validação
 
 1. A primeira execução da suíte falhou em `browser.cjs`, que esperava `720 de 720`. Era consequência esperada da Delta (agora 1.020). Expectativa atualizada, aplicação sem defeito.

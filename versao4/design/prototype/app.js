@@ -1,5 +1,5 @@
 import {titulos, amostraSalarial} from './fixtures.js';
-import {publicationApi, cdlNavigation, enableChartTooltips, base} from './publicacao.js';
+import {publicationApi, cdlNavigation, viewerNavigation, enableChartTooltips, base} from './publicacao.js';
 
 enableChartTooltips();
 
@@ -268,7 +268,7 @@ function roundSelections() {
 
 function publicationPreview(round,version) {
   return '<a class="action" href="'+base+'/?preview=1&amp;round='+encodeURIComponent(round)+
-    '&amp;version='+encodeURIComponent(version)+'">Pré-visualizar como Viewer</a>';
+    '&amp;version='+encodeURIComponent(version)+'" target="_blank" rel="noopener">Pré-visualizar como Viewer</a>';
 }
 
 function reviewStatus(round,version) {
@@ -895,8 +895,8 @@ function render(keepFocus=true) {
     (showSearch?'<p>A busca por cargo foi removida ao sair da lista de cargos.</p>':'')+'</div>':'';
   document.body.classList.toggle('wire',route.mode==='wireframes');
   const navigation=document.querySelector('#modes');
-  navigation.hidden=!catalog;
-  navigation.innerHTML=catalog?cdlNavigation(route.mode==='publicacoes'?'publication':route.mode==='prototipo'?'study':null):'';
+  navigation.hidden=false;
+  navigation.innerHTML=catalog?cdlNavigation(route.mode==='publicacoes'?'publication':route.mode==='prototipo'?'study':null):viewerNavigation();
   document.querySelector('.brand').href=href('prototipo');
   document.querySelector('.footer').innerHTML='Inteli · Career Development Lab'+
     (preview?' <a class="action" href="'+base+'/#/publicacoes">Voltar ao CDL</a>':'');

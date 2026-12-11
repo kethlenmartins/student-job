@@ -40,6 +40,10 @@ if(shots)fs.mkdirSync(shots,{recursive:true});
     await admin.getByRole('heading',{name:'Gestão de publicações',exact:true}).waitFor();
     assert.equal(await admin.locator('#historico tbody tr').count(),3);
     assert.equal(await admin.getByRole('link',{name:'Pré-visualizar como Viewer'}).count(),3);
+    for(const link of await admin.getByRole('link',{name:'Pré-visualizar como Viewer'}).all()){
+      assert.equal(await link.getAttribute('target'),'_blank');
+      assert.match(await link.getAttribute('rel'),/noopener/);
+    }
     assert.equal(await admin.locator('#modes').getByText('Pré-visualizar como Viewer').count(),0);
     assert.equal(await admin.getByRole('columnheader',{name:'Versão Gold'}).count(),0);
     const candidate=await cdl.newPage();

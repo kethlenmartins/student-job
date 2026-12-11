@@ -14,7 +14,7 @@ const base=process.env.P02_URL||'http://localhost:3000/';
    await v.goto(base);
    await v.getByRole('heading',{name:'Estudo de Carreiras em Tecnologia',exact:true}).waitFor();
    assert.deepEqual(await session(viewer,''),{role:'Viewer',canPublish:false});
-   assert.equal(await v.locator('#modes:not([hidden])').count(),0);
+   assert.deepEqual(await v.locator('#modes:not([hidden]) a').allInnerTexts(),['Estudo']);
    assert.equal(await v.getByRole('button',{name:/CDL|Acesso|Entrar|sess/i}).count(),0);
    assert.equal(await v.locator('a[href*="cdl"], a[href*="experimentos"], a[href*="publicacoes"]').count(),0);
    assert.equal(await v.getByLabel('Código da simulação').count(),0);
