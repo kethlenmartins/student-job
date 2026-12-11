@@ -1,0 +1,156 @@
+[
+  {
+    "vp": "desktop",
+    "name": "viewer-estudo",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Estudo de Carreiras em Tecnologia"
+  },
+  {
+    "vp": "desktop",
+    "name": "viewer-area-dados",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Dados e Inteligência Artificial"
+  },
+  {
+    "vp": "desktop",
+    "name": "lab-p02",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Estudo de Carreiras em Tecnologia"
+  },
+  {
+    "vp": "desktop",
+    "name": "cdl-comparacao-p08",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Comparação histórica"
+  },
+  {
+    "vp": "desktop",
+    "name": "cdl-historico",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Visualizações históricas"
+  },
+  {
+    "vp": "desktop",
+    "name": "cdl-publicacoes",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Gestão de publicações"
+  },
+  {
+    "vp": "desktop",
+    "name": "cdl-revisao-alfa",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão da rodada alfa"
+  },
+  {
+    "vp": "desktop",
+    "name": "lab-01",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de visualizações"
+  },
+  {
+    "vp": "desktop",
+    "name": "lab-02",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de filtros"
+  },
+  {
+    "vp": "desktop",
+    "name": "lab-03",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de interações"
+  },
+  {
+    "vp": "desktop",
+    "name": "lab-04",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Composição de dashboards"
+  },
+  {
+    "vp": "mobile",
+    "name": "viewer-estudo",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Estudo de Carreiras em Tecnologia"
+  },
+  {
+    "vp": "mobile",
+    "name": "viewer-area-dados",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Dados e Inteligência Artificial"
+  },
+  {
+    "vp": "mobile",
+    "name": "lab-p02",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Estudo de Carreiras em Tecnologia"
+  },
+  {
+    "vp": "mobile",
+    "name": "cdl-comparacao-p08",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Comparação histórica"
+  },
+  {
+    "vp": "mobile",
+    "name": "cdl-historico",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Visualizações históricas"
+  },
+  {
+    "vp": "mobile",
+    "name": "cdl-publicacoes",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Gestão de publicações"
+  },
+  {
+    "vp": "mobile",
+    "name": "cdl-revisao-alfa",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Revisão da rodada alfa"
+  },
+  {
+    "vp": "mobile",
+    "name": "lab-01",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de visualizações"
+  },
+  {
+    "vp": "mobile",
+    "name": "lab-02",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de filtros"
+  },
+  {
+    "vp": "mobile",
+    "name": "lab-03",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Laboratório de interações"
+  },
+  {
+    "vp": "mobile",
+    "name": "lab-04",
+    "overflow": 0,
+    "problems": [],
+    "h1": "Composição de dashboards"
+  }
+]

@@ -1,0 +1,18 @@
+{
+  "name": "p02-explorador-cdl",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node scripts/start.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "node experimentos/tests/model.test.mjs && node experimentos/tests/integrated-history.test.mjs",
+    "test:browser": "node scripts/test-browser.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.57.0"
+  }
+}
