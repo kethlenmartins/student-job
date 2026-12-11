@@ -6,6 +6,7 @@ import brazilStates from './geo.js';
 import {hardMarket} from '../mercado.js';
 import {fallbackLab, allowedCharts, allowedQuestions, allowedMetrics, metricNames, normalizeLab, labData, aggregate, ordered, viewData} from './model.js';
 import {legacyRounds, sections, historicalData, delta, allowsChange} from './history.js';
+import {comparisonBars} from './comparison-bars.js';
 
 import {publicationApi, cdlNavigation, enableChartTooltips, base} from '../publicacao.js';
 import {mountGraphLab} from './graph-lab.js';
@@ -289,31 +290,6 @@ function geographyComparison(data,selected) {
   return '<figure class="history-geo-map"><svg viewBox="0 0 345 342" role="group" aria-label="Mapa da variação por estado do Brasil">'+
     states+'</svg><figcaption><ul class="history-geo-legend" aria-label="Legenda do mapa">'+
     colors.map(([key,label])=>'<li class="geo-change-'+key+'">'+label+'</li>').join('')+'</ul></figcaption></figure>';
-}
-
-function comparisonBars(data,rows) {
-  const comparable=row=>allowsChange(row.status)&&row.values.every(Number.isFinite);
-  const plotted=rows.filter(comparable);
-  const max=data.unit==='pct'?100:Math.max(1,...plotted.flatMap(row=>row.values));
-  const signed=(value,unit)=>Number.isFinite(value)?(value>0?'+':'')+valueText(value,unit):'<span aria-label="Indisponível">—</span>';
-  const legend=plotted.length?'<ul class="history-bar-legend" aria-label="Rodadas">'+data.series.map((series,i)=>
-    '<li class="history-series-'+i+'">'+e(series)+'</li>').join('')+'</ul>':'';
-  return legend+'<div class="history-bar-scroll" role="region" aria-label="Gráfico de comparação" tabindex="0">'+
-    '<div class="history-comparison-grid" role="table" aria-label="Variações por categoria">'+
-    '<div class="history-comparison-head" role="row">'+['Categoria','Rodadas','Delta absoluto','Delta relativo']
-      .map(label=>'<span role="columnheader">'+label+'</span>').join('')+'</div>'+
-    '<ul class="history-bars" role="rowgroup">'+rows.map(row=>{
-      const [absolute,relative]=delta(row.values[0],row.values[1],row.status);
-      const bars=comparable(row)?row.values.map((value,i)=>{
-        const formatted=valueText(value,data.unit);
-        const tooltip=e(row.label+' · '+data.series[i]+' · '+formatted);
-        return '<div class="history-bar-row history-series-'+i+'" tabindex="0" role="img" aria-label="'+tooltip+'" data-chart-tooltip="'+tooltip+'">'+
-          '<span class="history-bar-track" aria-hidden="true"><i style="width:'+Math.max(0,value/max*100)+'%"></i></span><strong aria-hidden="true">'+e(formatted)+'</strong></div>';
-      }).join(''):'<span class="muted">Indisponível</span>';
-      return '<li role="row"><strong role="rowheader">'+e(row.label)+'</strong><div role="cell">'+bars+'</div>'+
-        '<span class="history-delta" role="cell">'+signed(absolute,data.unit==='pct'?'pp':data.unit)+'</span>'+
-        '<span class="history-delta" role="cell">'+signed(relative,'pct')+'</span></li>';
-    }).join('')+'</ul></div></div>';
 }
 
 function historySection(key,context) {

@@ -25,6 +25,32 @@ INITIAL = {
 }
 NAMES = {'legado-2025': 'Rodada 2025 · legado', 'estudo-2026': 'Estudo 2026', 'alfa': 'Rodada Alfa', 'beta': 'Rodada Beta'}
 LOCK = threading.RLock()
+WORK_PATHS = ('/api/cdl/work', '/api/cdl/review')
+CURATION_KEYS = {'titleMap', 'canonicals', 'terms'}
+
+
+def new_work():
+    return {'curation': {}, 'rev': 0, 'status': 'em_revisao', 'blockers': None, 'approvedRev': None}
+
+
+def work_of(store, key):
+    """Estado de trabalho (curadoria e fluxo) de uma versão candidata; separado da publicação."""
+    return store.setdefault('work', {}).setdefault(key, new_work())
+
+
+def valid_curation(curation):
+    if not isinstance(curation, dict) or not set(curation) <= CURATION_KEYS:
+        return False
+    for group in curation.values():
+        if not isinstance(group, dict) or len(group) > 4000:
+            return False
+        for name, entry in group.items():
+            if not isinstance(name, str) or len(name) > 200 or not isinstance(entry, dict):
+                return False
+            if any(not isinstance(k, str) or not (v is None or isinstance(v, (str, bool, int))) or (isinstance(v, str) and len(v) > 200)
+                   for k, v in entry.items()):
+                return False
+    return len(json.dumps(curation)) <= 400000
 
 
 def data(round_id, version):
@@ -101,7 +127,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.response({'error': 'Origem ou formato inválido.'}, 403)
         try:
             size = int(self.headers.get('Content-Length', '0'))
-            if not 0 < size <= 4096:
+            if not 0 < size <= (500000 if path in WORK_PATHS else 4096):
                 raise ValueError()
             body = json.loads(self.rfile.read(size))
             if not isinstance(body, dict):
@@ -109,7 +135,7 @@ class Handler(SimpleHTTPRequestHandler):
         except (ValueError, UnicodeError):
             return self.response({'error': 'Corpo inválido.'}, 400)
 
-        if path not in ('/api/cdl/approve', '/api/cdl/publish'):
+        if path not in ('/api/cdl/approve', '/api/cdl/publish') + WORK_PATHS:
             return self.response({'error': 'Rota inexistente.'}, 404)
         if not cdl:
             return self.response({'error': 'Aprovação e publicação pertencem ao ambiente CDL.'}, 403)
@@ -121,11 +147,45 @@ class Handler(SimpleHTTPRequestHandler):
             if any(row['round'] == round_id for row in STORE['history']):
                 return self.response({'error': 'Esta rodada já tem uma publicação preservada.'}, 409)
             store = json.loads(json.dumps(STORE))
+            work = work_of(store, key)
+            if path == '/api/cdl/work':
+                blockers = body.get('blockers')
+                if not valid_curation(body.get('curation')) or not isinstance(blockers, int) or isinstance(blockers, bool) or blockers < 0:
+                    return self.response({'error': 'Curadoria inválida.'}, 400)
+                invalidated = work['status'] in ('revisada', 'aprovada')
+                work.update(curation=body['curation'], rev=work['rev'] + 1, blockers=blockers, status='em_revisao', approvedRev=None)
+                store['approved'].pop(key, None)
+                save(store)
+                STORE.update(store)
+                return self.response({'status': work['status'], 'rev': work['rev'], 'invalidated': invalidated})
+            if path == '/api/cdl/review':
+                action = body.get('action')
+                if action == 'mark':
+                    blockers = body.get('blockers')
+                    if work['status'] != 'em_revisao':
+                        return self.response({'error': 'Só uma versão em revisão pode ser marcada como revisada.'}, 409)
+                    if not isinstance(blockers, int) or isinstance(blockers, bool) or blockers != 0:
+                        return self.response({'error': 'Resolva os bloqueadores antes de marcar como revisada.'}, 409)
+                    work.update(status='revisada', blockers=0)
+                elif action == 'reopen':
+                    if work['status'] not in ('revisada', 'aprovada'):
+                        return self.response({'error': 'Não há revisão concluída para reabrir.'}, 409)
+                    work.update(status='em_revisao', approvedRev=None)
+                    store['approved'].pop(key, None)
+                else:
+                    return self.response({'error': 'Ação inválida.'}, 400)
+                save(store)
+                STORE.update(store)
+                return self.response({'status': work['status'], 'rev': work['rev']})
             if path.endswith('/approve'):
+                if work['status'] != 'revisada':
+                    return self.response({'error': 'Marque a versão como revisada antes de aprovar.'}, 409)
                 store['approved'][key] = True
+                work.update(status='aprovada', approvedRev=work['rev'])
             else:
-                if not store['approved'].get(key):
+                if not store['approved'].get(key) or work['status'] != 'aprovada' or work['approvedRev'] != work['rev']:
                     return self.response({'error': 'Aprove a versão Gold selecionada antes de publicar.'}, 409)
+                work['status'] = 'publicada'
                 store['history'].append({'id': secrets.token_hex(8), 'round': round_id, 'version': version,
                                          'approval': 'Aprovação CDL · simulação'})
             save(store)
@@ -165,8 +225,17 @@ class Handler(SimpleHTTPRequestHandler):
                                     'period': next(iter(versions.values()))['period']}
                                    for key, versions in VERSIONS.items()],
                         'current': STORE['history'][-1], 'history': STORE['history'], 'approved': STORE['approved'],
+                        'work': {k: {'status': v['status'], 'rev': v['rev']} for k, v in STORE.get('work', {}).items()},
                         'canPublish': True,
                     })
+                if path == '/api/cdl/work':
+                    query = parse_qs(url.query)
+                    round_id, version = query.get('round', [''])[0], query.get('version', [''])[0]
+                    if round_id not in ('alfa', 'beta') or version not in VERSIONS.get(round_id, {}):
+                        return self.response({'error': 'Rodada ou versão de simulação inválida.'}, 400)
+                    work = STORE.get('work', {}).get(round_id + ':' + version) or new_work()
+                    published = any(row['round'] == round_id for row in STORE['history'])
+                    return self.response({**work, 'published': published})
                 if path == '/api/cdl/preview':
                     query = parse_qs(url.query)
                     round_id = query.get('round', [''])[0]

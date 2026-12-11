@@ -14,15 +14,14 @@ const [session, currentPublication]=await Promise.all([publicationApi('session')
 const preview=session.role==='CDL'&&previewQuery.get('preview')==='1';
 if(!preview&&location.search)history.replaceState(null,'',location.pathname+location.hash);
 let catalog=session.role==='CDL'&&!preview?await publicationApi('cdl/catalog'):null;
-const [historicalUI,reviewModule]=catalog?await Promise.all([
-  import('./experimentos/integrated-history.js'),
-  import('./experimentos/publication-review.js'),
-]):[null,null];
+const historicalUI=catalog?await import('./experimentos/integrated-history.js'):null;
 if(historicalUI){
-  const stylesheet=document.createElement('link');
-  stylesheet.rel='stylesheet';
-  stylesheet.href='./experimentos/historical.css';
-  document.head.append(stylesheet);
+  for(const href of ['./experimentos/historical.css','./experimentos/review/review.css']){
+    const stylesheet=document.createElement('link');
+    stylesheet.rel='stylesheet';
+    stylesheet.href=href;
+    document.head.append(stylesheet);
+  }
 }
 let selectedRound=catalog?.current.round;
 let selectedVersion=catalog?.current.version;
@@ -274,9 +273,11 @@ function publicationPreview(round,version) {
     '&amp;version='+encodeURIComponent(version)+'" target="_blank" rel="noopener">Pré-visualizar como Viewer</a>';
 }
 
+const workLabels={em_revisao:'Em revisão',revisada:'Revisada',aprovada:'Aprovada',publicada:'Publicada'};
 function reviewStatus(round,version) {
   if(statusForRound(round)!=='Em análise')return statusForRound(round);
-  return catalog.approved[round+':'+version]?'Pronta para publicação':'Aguardando tratativa do CDL';
+  const item=catalog.rounds.find(entry=>entry.id===round);
+  return item.versions.map(v=>v+' · '+workLabels[catalog.work?.[round+':'+v]?.status||'em_revisao']).join(' · ');
 }
 
 function publicationManagement() {
@@ -295,37 +296,20 @@ function publicationManagement() {
     section('historico','Histórico de publicações',table('Publicações preservadas',['Rodada','Status','Ações'],entries))+'</div>';
 }
 
+// A revisão é uma bancada própria (experimentos/review/workbench.js), montada após o render.
 function publicationReview(round) {
   const archived=catalog.history.find(record=>record.round===round.id);
   const version=archived?.version||round.versions[0];
-  const review=reviewModule.reviewFor(round.id,version);
-  if(!review)return pageIntro('PUBLICAÇÕES','Revisão indisponível')+'<div class="wrap body"><a href="#/publicacoes">Voltar a Publicações</a></div>';
-
-  const approved=catalog.approved[round.id+':'+version];
-  const attrs=' data-round="'+safe(round.id)+'" data-version="'+safe(version)+'"';
-  const actions=!archived&&catalog.canPublish?
-    '<button class="action" data-publication-action="approve"'+attrs+(approved?' disabled':'')+'>Aprovar rodada</button>'+
-    '<button class="action" data-publication-action="publish"'+attrs+(!approved?' disabled':'')+'>Publicar rodada</button>':'';
-  const status='<div class="review-toolbar"><a href="#/publicacoes">Voltar a Publicações</a><strong>'+safe(reviewStatus(round.id,version))+'</strong>'+
-    '<div class="publication-row-actions">'+publicationPreview(round.id,version)+actions+'</div></div>'+
-    '<p role="status" id="publication-message">'+safe(publicationMessage)+'</p>';
-  const totals=metrics([['Registros na Silver',fmt(review.silverCount)],['Registros no CSV Gold',fmt(review.rows.length)],
-    ['Fora desta versão',fmt(review.silverCount-review.rows.length)],['Cargos normalizados',fmt(review.normalization.length)]]);
-  const transformations='<ol class="review-steps">'+
-    '<li><strong>Selecionar a versão</strong><p>A Silver mantém os títulos originais. A Gold inclui os registros elegíveis para a versão em revisão.</p></li>'+
-    '<li><strong>Padronizar campos</strong><p>Variações de título recebem um cargo comum. UF, município e senioridade entram em campos separados.</p></li>'+
-    '<li><strong>Montar o CSV Gold</strong><p>O arquivo reúne os registros selecionados e seus marcadores de competências, inglês e IA. Campos salariais ausentes ficam em branco.</p></li></ol>';
-  return pageIntro('PUBLICAÇÕES','Revisão da '+round.name.toLocaleLowerCase('pt-BR'))+'<div class="wrap body review-body">'+status+
-    section('silver-gold','Da Silver à Gold',dataNote('Amostra simulada de rastreabilidade. Os totais abaixo se referem ao CSV desta página.')+totals+transformations)+
-    section('review-roles','Normalização de cargos',table('Títulos de origem e cargos na Gold',['Cargo normalizado','Títulos originais','Vagas na Gold'],
-      review.normalization.map(([role,originals,count])=>[safe(role),tags(originals.map(safe)),fmt(count)])))+
-    section('review-scope','Palavras-chave e UFs','<div class="review-scope"><div><h3>Palavras-chave consideradas</h3>'+
-      '<p>Termos técnicos identificados nos registros de origem da amostra Silver.</p>'+tags(review.keywords.map(safe))+'</div>'+
-      '<div><h3>UFs consideradas</h3>'+table('Cobertura territorial da amostra',['UF','Unidade federativa','Vagas na Gold'],
-      review.locations.map(([uf,name,count])=>[safe(uf),safe(name),fmt(count)]))+'</div></div>')+
-    section('review-csv','CSV Gold','<div class="publication-row-actions"><button type="button" class="action" data-gold-download'+attrs+'>Baixar CSV Gold</button>'+
-      '<span>'+fmt(review.rows.length)+' registros</span></div><div class="review-table">'+table('Dados completos do CSV Gold',reviewModule.goldHeaders.map(safe),
-        review.rows.map(row=>row.map(value=>safe(String(value)))))+'</div>')+'</div>';
+  return pageIntro('PUBLICAÇÕES','Revisão de rodada')+'<div class="wrap body review-body"><div class="review-slot" data-review-slot="'+safe(round.id)+'" data-version="'+safe(version)+'"><p class="muted review-loading">Carregando revisão…</p></div></div>';
+}
+async function mountReview() {
+  const slot=main.querySelector('[data-review-slot]');
+  if(!slot||!catalog)return;
+  const round=catalog.rounds.find(item=>item.id===slot.dataset.reviewSlot);
+  const {mountWorkbench}=await import('./experimentos/review/workbench.js');
+  await mountWorkbench(slot,{round,version:slot.dataset.version,getCatalog:()=>catalog,
+    onChange:async()=>{catalog=await publicationApi('cdl/catalog');}});
+  slot.querySelector(':scope > .review-loading')?.remove();
 }
 
 function archiveOverview() {
@@ -869,6 +853,7 @@ function render(keepFocus=true) {
     route.mode==='publicacoes'?(reviewRound?publicationReview(reviewRound):publicationManagement()):route.mode==='laboratorio'?(hasStudyData()?laboratory():archiveOverview()):page==='area'||page==='cargo'?detail(a):overview();
   main.innerHTML=(route.mode==='wireframes'?'<div class="wire-notice"><div class="wrap">Wireframes navegáveis · Estrutura, hierarquia e percurso de exploração</div></div>':'')+notices+(preview?'<div class="wrap context-note" role="status">Prévia CDL · '+safe(publication.edition)+'</div>':'')+body;
   mountGraphs();
+  mountReview();
   if(sig?.length) {
     const found=[...document.querySelectorAll('[data-'+sig[0][0].replace(/[A-Z]/g,c=>'-'+c.toLowerCase())+']')].find(el=>sig.every(([k,v])=>el.dataset[k]===v)&&el.dataset.value===active.dataset.value);
     found?.focus({preventScroll:true});
@@ -892,25 +877,6 @@ function showRouteContext() {
 }
 
 document.addEventListener('click',async event=>{
-  const goldDownload=event.target.closest('[data-gold-download]');
-  if(goldDownload&&reviewModule){
-    const {round,version}=goldDownload.dataset;
-    const review=reviewModule.reviewFor(round,version);
-    if(review)historicalUI.downloadHistoricalCsv([reviewModule.goldHeaders,...review.rows],round+'-gold.csv');
-    return;
-  }
-  const publicationAction=event.target.closest('[data-publication-action]');
-  if(publicationAction&&catalog) {
-    const action=publicationAction.dataset.publicationAction;
-    publicationAction.disabled=true;
-    try{
-      await publicationApi('cdl/'+action,{round:publicationAction.dataset.round,version:publicationAction.dataset.version});
-      catalog=await publicationApi('cdl/catalog');
-      publicationMessage=action==='publish'?'Rodada publicada na simulação. O Viewer recebeu a nova edição vigente.':'Rodada aprovada para publicação.';
-    }catch(error){publicationMessage=error.message;}
-    render();
-    return;
-  }
   const dot=event.target.closest('[data-salary-dot]');
   const wasOpen=dot?.getAttribute('aria-pressed')==='true';
   document.querySelector('[data-salary-dot][aria-pressed="true"]')?.setAttribute('aria-pressed','false');

@@ -95,12 +95,13 @@ export function historicalData(key,context,filter='') {
       bases:context.rounds.map(id=>legacyRounds.find(r=>r.id===id).base),
       coverage:context.rounds.map(()=>null),status:archivalStatus[key][0],reason:archivalStatus[key][1]};
   }
-  const sets=context.rounds.map((id,i)=>snapshot(id,context.versions[i]).filter(row=>!context.periods?.[i]||row.month===context.periods[i]));
+  // context.sets permite comparar linhas fornecidas (por exemplo, a versão candidata já curada) em vez das fixtures globais.
+  const sets=context.sets??context.rounds.map((id,i)=>snapshot(id,context.versions[i]).filter(row=>!context.periods?.[i]||row.month===context.periods[i]));
   let [status,reason]=hypotheticalStatus[key]||[comparable,'Definição estável dentro das fixtures. O resultado é apenas um cenário de validação.'];
   if(allowsChange(status)&&new Set(context.periods||[]).size>1) {
     status=caveat;reason+=' Os recortes mensais selecionados não são iguais.';
   }
-  let labels=dimension?allValues(jobs,dimension):['Vagas simuladas'];
+  let labels=dimension?allValues(context.sets?[...jobs,...context.sets.flat()]:jobs,dimension):['Vagas simuladas'];
   if(key==='ingles')labels=['Exigido'];
   if(key==='ia')labels=['Menção'];
   const coverage=sets.map(rows=>key==='remuneracao'?rows.filter(r=>r.salary!==null).length:rows.length);
@@ -115,6 +116,6 @@ export function historicalData(key,context,filter='') {
   });
   const ranksByRound=context.rounds.map((_,i)=>ranks(all.map(r=>r.values[i])));
   all.forEach((row,i)=>row.ranks=ranksByRound.map(column=>column[i]));
-  return {unit,rows:filter?all.filter(row=>row.label===filter):all,all,series:context.rounds.map(id=>rounds.find(r=>r.id===id).name),
+  return {unit,rows:filter?all.filter(row=>row.label===filter):all,all,series:context.seriesNames??context.rounds.map(id=>rounds.find(r=>r.id===id).name),
     bases:sets.map(rows=>rows.length),coverage,status,reason};
 }

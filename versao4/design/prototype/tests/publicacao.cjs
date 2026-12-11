@@ -24,7 +24,7 @@ if(shots)fs.mkdirSync(shots,{recursive:true});
 
     for(const path of ['api/cdl/catalog','api/cdl/rounds/legado-2025?version=v3-arquivo',
       'api/cdl/rounds/alfa?version=gold-1','api/cdl/preview?round=beta&version=gold-1',
-      'experimentos/legacy.js','fontes.js','mercado.js','P02-destaques.zip','homologacao/index.html','experimentos/publication-review.js']){
+      'experimentos/legacy.js','fontes.js','mercado.js','P02-destaques.zip','homologacao/index.html','experimentos/review/workbench.js']){
       assert.equal((await viewer.request.get(base+path)).status(),403,path);
     }
     assert.equal((await viewer.request.get(base+'api/publication/current?version=gold-1')).status(),400);
@@ -47,7 +47,7 @@ if(shots)fs.mkdirSync(shots,{recursive:true});
     assert.equal(await admin.locator('#modes').getByText('Pré-visualizar como Viewer').count(),0);
     assert.equal(await admin.getByRole('columnheader',{name:'Versão Gold'}).count(),0);
     const candidate=await cdl.newPage();
-    await candidate.goto(base+(await admin.getByRole('row',{name:/Aguardando tratativa/}).getByRole('link',{name:'Pré-visualizar como Viewer'}).getAttribute('href')).slice(1));
+    await candidate.goto(base+(await admin.getByRole('row',{name:/Em revisão/}).getByRole('link',{name:'Pré-visualizar como Viewer'}).getAttribute('href')).slice(1));
     await candidate.getByText('Prévia CDL · Alfa',{exact:true}).waitFor();
     assert.equal(await candidate.locator('[data-publication-choice]').count(),0);
     assert.equal((await payload()).edition,'2026');
@@ -58,30 +58,57 @@ if(shots)fs.mkdirSync(shots,{recursive:true});
     assert.equal((await cdl.request.post(base+'cdl/api/cdl/publish',{data:{round:'alfa',version:'gold-2'}})).status(),409);
     if(shots)await admin.screenshot({path:shots+'/gestao-cdl.png',fullPage:true});
 
+    // cura os bloqueadores iniciais: títulos sem cargo e termos ambíguos
+    const resolveBlockers=async()=>{
+      await admin.getByRole('button',{name:/^Cargos/}).click();
+      await admin.locator('[data-wb-cargos-filter=status]').selectOption('pendente');
+      const titles=admin.locator('[data-wb-title-select]');
+      const total=await titles.count();
+      assert.ok(total>0);
+      for(let i=0;i<total;i++)await titles.nth(i).check();
+      await admin.locator('[data-wb-group-target]').selectOption('Analista de Infraestrutura');
+      await admin.getByRole('button',{name:'Agrupar em…'}).click();
+      await admin.getByText(/títulos agrupados em Analista de Infraestrutura/).waitFor();
+      await admin.getByRole('button',{name:/^Competências/}).click();
+      await admin.getByRole('button',{name:'Ambíguos',exact:true}).click();
+      const terms=admin.locator('[data-wb-term-select]');
+      const n=await terms.count();
+      assert.ok(n>0);
+      for(let i=0;i<n;i++)await terms.nth(i).check();
+      await admin.getByRole('button',{name:'Rejeitar selecionados'}).click();
+      await admin.getByText('Termos rejeitados.',{exact:true}).waitFor();
+    };
+
     for(const [round,edition] of [['alfa','Alfa'],['beta','Beta']]){
-      const pending=admin.getByRole('row',{name:/Aguardando tratativa/});
+      const pending=admin.getByRole('row',{name:/Em revisão/});
       assert.match(await pending.innerText(),new RegExp(edition));
       await pending.getByRole('link',{name:'Revisar rodada'}).click();
-      await admin.getByRole('heading',{name:/Revisão da rodada/}).waitFor();
+      await admin.locator('.wb-tabs').waitFor();
       assert.match(admin.url(),new RegExp('/revisao/'+round+'$'));
-      await admin.getByRole('heading',{name:'Palavras-chave e UFs'}).waitFor();
-      assert.match(await admin.locator('#review-roles tbody').innerText(),/dev fullstack[\s\S]*desenvolvedor fullstack/);
-      const n=await admin.locator('#review-csv tbody tr').count();
-      assert.ok(n>100);
+      assert(await admin.getByRole('button',{name:'Marcar como revisada'}).isDisabled(),'bloqueadores impedem a revisão');
+      const goldCount=Number((await admin.locator('.wb-facts div',{hasText:'Vagas na Gold'}).locator('dd').innerText()).replace(/\D/g,''));
       const downloadEvent=admin.waitForEvent('download');
-      await admin.getByRole('button',{name:'Baixar CSV Gold'}).click();
+      await admin.getByRole('button',{name:'Exportar Gold'}).click();
       const csv=await downloadEvent;
-      assert.equal(csv.suggestedFilename(),round+'-gold.csv');
+      assert.equal(csv.suggestedFilename(),round+'-gold-1.csv');
       const csvText=fs.readFileSync(await csv.path(),'utf8');
-      assert.equal(csvText.split('\r\n').length,n+1);
+      assert.equal(csvText.split('\r\n').length,goldCount+1);
       assert.match(csvText,/dev fullstack";"Desenvolvedor Full-Stack/);
-      assert(await admin.getByRole('button',{name:'Publicar rodada'}).isDisabled());
-      await admin.getByRole('button',{name:'Aprovar rodada'}).click();
-      await admin.getByText('Rodada aprovada para publicação.',{exact:true}).waitFor();
-      assert.equal((await payload()).edition,round==='alfa'?'2026':'Alfa');
+      await resolveBlockers();
+      await admin.getByRole('button',{name:'Marcar como revisada'}).click();
+      await admin.getByText('Versão marcada como revisada.',{exact:true}).waitFor();
+      assert.equal(await admin.locator('.wb-steps [aria-current=step]').innerText(),'Revisada');
+      assert.equal(await admin.getByRole('button',{name:'Publicar',exact:true}).count(),0,'só se publica depois de aprovar');
+      await admin.getByRole('button',{name:'Aprovar',exact:true}).click();
+      await admin.getByRole('dialog').getByText(/Alterações do CDL/).waitFor();
+      await admin.getByRole('button',{name:'Aprovar versão'}).click();
+      await admin.getByText(/Versão aprovada/).waitFor();
+      assert.equal((await payload()).edition,round==='alfa'?'2026':'Alfa','aprovar não publica');
+      await admin.getByRole('button',{name:'Publicar',exact:true}).click();
       await admin.getByRole('button',{name:'Publicar rodada'}).click();
       await admin.getByText(/Rodada publicada na simulação/).waitFor();
-      await admin.getByRole('link',{name:'Voltar a Publicações'}).click();
+      assert.equal(await admin.locator('.wb-steps [aria-current=step]').innerText(),'Publicada');
+      await admin.getByRole('link',{name:'← Publicações'}).click();
       await admin.getByRole('heading',{name:'Histórico de publicações'}).waitFor();
       await screen.bringToFront();
       await screen.getByText('EDIÇÃO '+edition+' · SIMULAÇÃO',{exact:true}).waitFor({timeout:10000});
@@ -112,6 +139,13 @@ if(shots)fs.mkdirSync(shots,{recursive:true});
     await hist('round1').selectOption('publication:beta');
     await admin.locator('#hist-areas .history-bar-row').first().waitFor();
     assert.equal(await admin.locator('.prototype-tools').count(),0);
+    // versão publicada: somente leitura, e o servidor recusa novas edições
+    await admin.goto(base+'cdl/#/publicacoes/revisao/alfa');
+    await admin.locator('.wb-tabs').waitFor();
+    await admin.getByText('Versão publicada: somente leitura.').waitFor();
+    assert.equal(await admin.getByRole('button',{name:/Marcar como revisada|Aprovar|Reabrir/}).count(),0);
+    const edit=await cdl.request.post(base+'cdl/api/cdl/work',{data:{round:'alfa',version:'gold-1',curation:{},blockers:0}});
+    assert.equal(edit.status(),409,'a revisão de uma rodada publicada é imutável');
     assert.deepEqual(errors,[]);
     console.log('Fluxo validado: ambientes separados por rota, prévia, duas publicações, ↑ ↓ →, dados antigos preservados e P08 com versões Gold.');
   }finally{await viewer.close();await cdl.close();await browser.close();}
