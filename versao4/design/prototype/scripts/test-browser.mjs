@@ -32,7 +32,7 @@ try{
     await delay(100);
   }
   for(const file of ['tests/acesso-cdl.cjs','tests/check-iteracao-2.cjs','tests/historico-integrado.cjs',
-    'experimentos/tests/browser.cjs','tests/publicacao.cjs'])await run(file);
+    'experimentos/tests/browser.cjs','tests/grafo.cjs','tests/publicacao.cjs'])await run(file);
 }finally{
   if(server.exitCode===null)server.kill();
   await stopped;

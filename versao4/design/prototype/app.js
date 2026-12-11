@@ -1,5 +1,7 @@
 import {titulos, amostraSalarial} from './fixtures.js';
 import {publicationApi, cdlNavigation, viewerNavigation, enableChartTooltips, base} from './publicacao.js';
+import {createKnowledgeGraph} from './grafo/knowledge-graph.js';
+import {areaGraph} from './grafo/data.js';
 
 enableChartTooltips();
 
@@ -40,11 +42,11 @@ const shorthand = ['Software','Infraestrutura','Dados e IA','Projetos','Qualidad
 const modes = {prototipo:'Protótipo',wireframes:'Wireframes',laboratorio:'Laboratório',publicacoes:'Publicações'};
 const defaults = {min:'0',leading:'',areaViz:'Treemap',senArea:'',senViz:'Empilhadas',engLevel:'',aiBand:'',aiArea:'',
   sector:sectors?.[0]?.id||'',marketSkill:'Conceitos',skillTop:'0',areaHard:'',salaryRole:'',salaryLevel:'',comparisonLeft:'dev',comparisonRight:'dados',roleLeft:'1',roleRight:'2'};
-const state = {...defaults,persona:session.role==='CDL'&&!preview?'CDL':'Viewer', min:'0', ed:publication.edition, lab:'0', labArea:'dev', search:'', graphMode:'Radial', graphTable:false};
+const state = {...defaults,persona:session.role==='CDL'&&!preview?'CDL':'Viewer', min:'0', ed:publication.edition, lab:'0', labArea:'dev', search:''};
 let route;
 const hiddenCDLSeniorAreas=new Set();
 const viewerSeniorAreas = new Set(areas.map(a=>a.id));
-const g = {key:'', selected:'area', expanded:new Set(), types:new Set(), zoom:1, x:0, y:0};
+const graphControllers = new Map(), graphPending = new Map(), graphIntent = new Map();
 const dataNote = text => '<p class="data-note">'+text+'</p>';
 const empty = (title, detail) => '<div class="empty"><strong>'+title+'</strong><p>'+detail+'</p></div>';
 const heading = (name, description='') => '<h2>'+name+'</h2>'+(description?'<p class="muted">'+description+'</p>':'');
@@ -151,10 +153,11 @@ function historical(metric,content,extra={}) {
   }
   if(metric==='cargos')spec.context=()=>({query:state.search.trim()});
   if(metric==='grafo'&&route.id)spec.context=()=>{
-    const selected=titulos[route.id].find(role=>'r'+role.id===g.selected);
+    const current=graphControllers.get('area:'+route.id)?.state.selected||'';
+    const selected=titulos[route.id].find(role=>'r'+route.id+':'+role.id===current);
     if(selected)return {role:selected.nome};
-    const node=g.selected.match(/^(Hard skill|Soft skill):(.+)$/);
-    return node?{skill:node[2]}:{};
+    const node=current.match(/^(?:hard|soft):(.+)$/);
+    return node?{skill:node[1]}:{};
   };
   if(metric==='ingles'&&state.engLevel)spec.level=state.engLevel;
   if(metric==='ia'){
@@ -597,7 +600,7 @@ function detail(a) {
       '<a class="action" href="'+href(journeyMode(),{sec:'ia'})+'">Ver indicadores gerais de IA</a>')+'</div>'+
     section('setores','Setores econômicos relacionados',empty('Cruzamento indisponível','O estudo lista contextos setoriais qualitativos. O vínculo analítico setor × área não foi publicado.')+
       '<a class="action" href="'+href(journeyMode(),{sec:'setores'})+'">Explorar setores no estudo</a>')+
-    section('grafo','Relações da área','<div data-graph-preview>'+graph(a)+'</div>')+
+    section('grafo','Relações da área',graph(a))+
     section('metodologia','Metodologia, fontes e cobertura','<p>Área publicada no Índice de Vagas, coletado de abril a junho de 2025, edição 2026. Competências técnicas são exemplos. A remuneração apresenta médias mensais de referência externa do Guia Salarial Robert Half 2026. Os principais cargos e seus vínculos no grafo são simulados.</p>'+
       notePopover('Limites da senioridade','Os valores publicados são preservados. Há divergências entre o painel geral e a seção de áreas para Automação e Segurança. A seção de áreas é a referência adotada aqui.')+
       '<a class="action" href="'+href(journeyMode(),{sec:'metodologia'})+'">Consultar fontes do estudo</a>')+'</div>';
@@ -616,83 +619,57 @@ function rolePanel(a,r) {
     overlayButton('graph','Explorar relações',a.id+':'+r.id);
 }
 
-const skillNodeTypes = ['Hard skill','Soft skill'];
-const graphTypes = ['Cargo',...skillNodeTypes];
-function graphData(a) {
-  const nodes=new Map([['area',{id:'area',label:a.nome,type:'Área'}]]);
-  const edges=[];
-  const add=(type,label,parent,r)=>{
-    const id=type==='Cargo'?'r'+r.id:type+':'+label;
-    nodes.set(id,{id,label,type,role:type==='Cargo'?r:null});
-    edges.push([parent,id]);
-  };
-  for (const r of titulos[a.id]) {
-    add('Cargo',r.nome,'area',r);
-    if (!g.expanded.has('r'+r.id)) continue;
-    r.hard.forEach(l=>add('Hard skill',l,'r'+r.id,r));
-    r.soft.forEach(l=>add('Soft skill',l,'r'+r.id,r));
-  }
-  const visible=[...nodes.values()].filter(n=>!g.types.has(n.type));
-  const ids=new Set(visible.map(n=>n.id));
-  return {visible,edges:edges.filter(([x,y])=>ids.has(x)&&ids.has(y))};
+// O grafo é um componente Cytoscape (grafo/knowledge-graph.js). A página só reserva o espaço; mountGraphs() cria ou reaproveita a instância.
+function graph(a) {
+  return '<div class="kg-slot" data-kg-slot="area:'+a.id+'"><p class="muted kg-loading">Carregando o grafo…</p></div>';
 }
 
-function prepareGraph(a) {
-  const focus=route.query.get('cargo');
-  const key=route.mode+a.id;
-  if(g.key!==key) Object.assign(g,{key,selected:'area',expanded:new Set(),types:new Set(),zoom:1,x:0,y:0});
-  const queryKey=location.hash;
-  if(route.mode!=='laboratorio'&&g.queryKey!==queryKey) {
-    const ids=route.query.get('exp')?.split(',') || (focus?['r'+focus]:[]);
-    if(ids.length) g.expanded=new Set(ids.filter(id=>titulos[a.id].some(r=>'r'+r.id===id)));
-    if(route.query.has('no')||focus) g.selected=route.query.get('no') || 'r'+focus;
-  }
-  g.queryKey=queryKey;
+function legacyGraphId(areaId,raw) {
+  if(raw==='area')return 'area:'+areaId;
+  if(/^r\d+$/.test(raw))return 'r'+areaId+':'+raw.slice(1);
+  const skill=raw.match(/^(Hard skill|Soft skill):(.+)$/);
+  return skill?(skill[1]==='Hard skill'?'hard:':'soft:')+skill[2]:raw;
 }
-function graph(a, lab=false) {
-  prepareGraph(a);
-  const {visible,edges}=graphData(a);
-  const selected=visible.find(n=>n.id===g.selected)||visible[0];
-  const color = n => ['var(--chart-2)','var(--chart-3)','var(--sj-gray-300)'][graphTypes.indexOf(n.type)] || 'var(--primary)';
-  const roles=visible.filter(n=>n.type==='Cargo'), leaves=visible.filter(n=>n.type!=='Área'&&n.type!=='Cargo');
-  const positions=new Map();
-  const polar=(items,rx,ry)=>items.forEach((n,i)=>{
-    const angle= Math.PI*2*i/items.length-Math.PI/2;
-    positions.set(n.id,[50+rx*Math.cos(angle),50+ry*Math.sin(angle)]);
-  });
-  const radial=!lab||state.graphMode==='Radial';
-  const height=radial?680:Math.max(520, 270+Math.ceil(leaves.length/4)*74);
-  if(radial) {
-    positions.set('area',[50,50]); polar(roles,22,20); polar(leaves,39,42);
-  } else {
-    positions.set('area',[50,10]);
-    roles.forEach((n,i)=>positions.set(n.id,[(i+1)/(roles.length+1)*100,24]));
-    leaves.forEach((n,i)=>positions.set(n.id,[12.5+(i%4)*25,(225+Math.floor(i/4)*74)/height*100]));
+function urlGraphIntent(areaId) {
+  const focus=route.query.get('cargo');
+  const expand=route.query.get('exp')?.split(',') || (focus?['r'+focus]:[]);
+  const selected=route.query.get('no') || (focus?'r'+focus:'');
+  return {expandIds:expand.map(id=>legacyGraphId(areaId,id)),selectId:selected?legacyGraphId(areaId,selected):''};
+}
+function attachGraphs() {
+  const claimed=new Set();
+  for(const slot of [...dialog.querySelectorAll('[data-kg-slot]'),...main.querySelectorAll('[data-kg-slot]')]) {
+    const key=slot.dataset.kgSlot;
+    const controller=graphControllers.get(key);
+    if(!controller||claimed.has(key))continue;
+    claimed.add(key);
+    if(controller.root.parentElement!==slot) controller.attach(slot);
+    slot.querySelector(':scope > .kg-loading')?.remove();
+    const intent=graphIntent.get(key);
+    if(intent) {controller.apply(intent);graphIntent.delete(key);}
+    if(route.mode!=='laboratorio'&&main.contains(slot)&&controller.queryKey!==location.hash) {
+      controller.queryKey=location.hash;
+      const fromUrl=urlGraphIntent(key.split(':')[1]);
+      if(fromUrl.expandIds.length||fromUrl.selectId) controller.apply(fromUrl);
+    }
   }
-  const nodeButton=(n,attrs='')=>'<button '+attrs+' data-node="'+safe(n.id)+'" aria-pressed="'+(n===selected)+'">'+n.label+'</button>';
-  const camera='<div class="segment '+(lab?'':'graph-canvas-controls')+'" role="group" aria-label="Controles do grafo"><button data-camera="out" aria-label="Reduzir zoom">−</button><button data-camera="in" aria-label="Ampliar zoom">+</button><button data-camera="reset">Centralizar</button></div>';
-  const canvas='<div class="graph-viewport"><div class="graph-stage" style="--graph-height:'+height+'px;--scale:'+g.zoom+';--dx:'+g.x+'px;--dy:'+g.y+'px">'+edges.map(([x,y])=>{
-    const [x1,y1]=positions.get(x),[x2,y2]=positions.get(y);
-    const dx=(x2-x1)*9,dy=(y2-y1)*height/100;
-    return '<i class="edge" style="left:'+x1+'%;top:'+y1+'%;width:'+Math.hypot(dx,dy)+'px;transform:rotate('+Math.atan2(dy,dx)+'rad)"></i>';
-  }).join('')+visible.map(n=>{
-    const [x,y]=positions.get(n.id);
-    return nodeButton(n,'class="graph-node '+(n.type==='Área'?'root':'')+'" style="left:'+x+'%;top:'+y+'%;--node:'+color(n)+'" title="'+n.type+'"');
-  }).join('')+'</div>'+(!lab?camera:'')+'</div>';
-  const labelFor=id=>visible.find(n=>n.id===id).label;
-  const table='<div class="scroll"><table><caption>Relações visíveis · '+synthetic+'</caption><thead><tr><th scope="col">Origem</th><th scope="col">Entidade relacionada</th><th scope="col">Tipo</th></tr></thead><tbody>'+edges.map(([x,y])=>{
-    const end=visible.find(n=>n.id===y);
-    return '<tr><td>'+labelFor(x)+'</td><td>'+nodeButton(end,'class="text-button"')+'</td><td>'+end.type+'</td></tr>';
-  }).join('')+'</tbody></table></div>'+(edges.length?'':empty('Nenhuma relação visível','Ative um tipo de entidade ou expanda um cargo.'));
-  const neighbors=edges.filter(edge=>edge.includes(selected.id)).map(([x,y])=>labelFor(x===selected.id?y:x));
-  return (lab?dataNote('Relações simuladas')+
-    '<form class="graph-query" data-graph-query><label>Buscar nó por nome<input type="search" name="node" required placeholder="Ex.: Python"></label><button class="action">Buscar</button><p role="status" data-graph-result></p></form>'+
-    '<div class="graph-tools"><label>Nós visíveis<select data-graph-search><option value="">Selecione um nó</option>'+visible.map(n=>option(safe(n.id),safe(n.label),safe(selected.id))).join('')+'</select></label>'+buttons('graphMode',['Radial','Hierárquico'])+'<button class="action" data-toggle-table aria-pressed="'+state.graphTable+'">'+(state.graphTable?'Ver grafo':'Ver tabela')+'</button>'+
-    (state.graphTable?'':camera)+'</div>'+
-    '<div class="legend" aria-label="Legenda do grafo">'+['Área',...graphTypes].map(type=>'<span><i style="--bar:'+color({type})+'"></i>'+type+'</span>').join('')+'</div>'+
-    '<fieldset class="graph-filters"><legend>Tipos de skill visíveis</legend>'+skillNodeTypes.map(t=>'<label><input type="checkbox" data-type="'+t+'" '+(!g.types.has(t)?'checked':'')+'> '+t+'</label>').join('')+'</fieldset>':'')+
-    '<div class="graph-grid">'+(lab&&state.graphTable?table:canvas)+'<aside class="graph-info"><div class="crumb">'+selected.type+'</div><h3>'+selected.label+'</h3><p>'+neighbors.length+' relações simuladas</p>'+(neighbors.length?tags(neighbors):'')+
-    (selected.role?'<p>'+selected.role.descricao+'</p><button class="action" data-expand="'+selected.id+'">'+(g.expanded.has(selected.id)?'Recolher':'Expandir')+' relações</button>'+overlayButton('role','Abrir cargo',a.id+':'+selected.role.id):selected.id==='area'?'<p>Selecione um cargo para explorar suas competências.</p>':['Hard skill','Soft skill'].includes(selected.type)?skillButton(selected.label,selected.type):'')+'</aside></div>';
+}
+// A seção "Histórico" troca o conteúdo sem passar por render(); o observador remonta o grafo quando o espaço reaparece vazio.
+new MutationObserver(()=>{
+  if([...main.querySelectorAll('[data-kg-slot]')].some(slot=>!slot.querySelector('.kg')))mountGraphs();
+}).observe(main,{childList:true,subtree:true});
+async function mountGraphs() {
+  for(const slot of [...dialog.querySelectorAll('[data-kg-slot]'),...main.querySelectorAll('[data-kg-slot]')]) {
+    const key=slot.dataset.kgSlot;
+    if(graphControllers.has(key)||graphPending.has(key))continue;
+    const area=areas.find(a=>a.id===key.split(':')[1]);
+    graphPending.set(key,createKnowledgeGraph(slot,areaGraph(area),{
+      mode:state.persona==='CDL'?'cdl':'viewer',
+      onOpen:node=>openOverlay('role',area.id+':'+node.roleId,document.activeElement),
+    }).then(controller=>{graphControllers.set(key,controller);graphPending.delete(key);attachGraphs();})
+      .catch(error=>{graphPending.delete(key);slot.textContent=error.message;}));
+  }
+  attachGraphs();
 }
 
 const comparisons = [
@@ -759,7 +736,7 @@ function overlayContent(kind,payload) {
   if(kind==='syntheticAiSalaries'&&a) return ['Salários e IA · '+a.nome,syntheticAiSalaries(a),'wide'];
   if(kind==='areaSalaryReference'&&a) return ['Referências salariais · '+a.nome,salaryDots(a),'wide'];
   if(kind==='role'&&role) return [role.nome,rolePanel(a,role),'compact'];
-  if(kind==='graph'&&a) return ['Knowledge graph · '+a.nome,'<div data-dialog-graph>'+graph(a)+'</div>','wide'];
+  if(kind==='graph'&&a) return ['Knowledge graph · '+a.nome,graph(a),'wide'];
   if(kind==='skill') {
     const [name,category,frequency]=JSON.parse(payload);
     const same=value=>value.toLocaleLowerCase('pt-BR')===name.toLocaleLowerCase('pt-BR');
@@ -798,6 +775,7 @@ function renderOverlay() {
   dialog.className='exploration '+layout;
   dialog.innerHTML='<header class="dialog-head"><h2 id="dialog-title" tabindex="-1">'+safe(title)+'</h2>'+
     '<button class="action" data-close-dialog autofocus>Fechar</button></header><div class="dialog-body">'+body+'</div>';
+  mountGraphs();
 }
 
 function openOverlay(kind,payload,trigger) {
@@ -805,8 +783,7 @@ function openOverlay(kind,payload,trigger) {
   opened={kind,payload};
   if(kind==='graph') {
     const [id,role]=payload.split(':');
-    prepareGraph(areas.find(a=>a.id===id));
-    if(role) {g.selected='r'+role;g.expanded.add(g.selected);}
+    if(role) graphIntent.set('area:'+id,{expandIds:['r'+id+':'+role],selectId:'r'+id+':'+role});
   }
   renderOverlay();
   if(!dialog.open) dialog.showModal();
@@ -836,23 +813,8 @@ dialog.addEventListener('close',()=>{
   if(opener?.isConnected) opener.focus({preventScroll:true});
   else main.querySelector('[data-overlay="graph"]')?.focus({preventScroll:true});
   opener=null;
+  attachGraphs();
 });
-
-function refreshGraph(focused) {
-  const a=areas.find(a=>a.id===(opened?.kind==='graph'?opened.payload.split(':')[0]:route.mode==='laboratorio'?state.labArea:route.id));
-  const container=dialog.open?dialog.querySelector('[data-dialog-graph]'):main.querySelector('[data-graph-preview]');
-  if(!container) {render();return;}
-  container.innerHTML=graph(a);
-  if(dialog.open&&route.id===a.id) {
-    const preview=main.querySelector('[data-graph-preview]');
-    if(preview) preview.innerHTML=graph(a);
-  }
-  if(focused) {
-    const keys=Object.keys(focused.dataset);
-    const match=[...container.querySelectorAll('button,input,select')].find(el=>keys.length&&keys.every(key=>el.dataset[key]===focused.dataset[key]));
-    (match||container.querySelector('[data-graph-search]'))?.focus({preventScroll:true});
-  }
-}
 
 function render(keepFocus=true) {
   const active=document.activeElement;
@@ -906,6 +868,7 @@ function render(keepFocus=true) {
   const body=invalid?breadcrumbs([{label:'Página indisponível'}])+'<div class="wrap body"><div class="route-error" role="alert"><strong>Endereço indisponível</strong><p>Abra o Estudo de Carreiras em Tecnologia para retomar a exploração.</p></div></div>':
     route.mode==='publicacoes'?(reviewRound?publicationReview(reviewRound):publicationManagement()):route.mode==='laboratorio'?(hasStudyData()?laboratory():archiveOverview()):page==='area'||page==='cargo'?detail(a):overview();
   main.innerHTML=(route.mode==='wireframes'?'<div class="wire-notice"><div class="wrap">Wireframes navegáveis · Estrutura, hierarquia e percurso de exploração</div></div>':'')+notices+(preview?'<div class="wrap context-note" role="status">Prévia CDL · '+safe(publication.edition)+'</div>':'')+body;
+  mountGraphs();
   if(sig?.length) {
     const found=[...document.querySelectorAll('[data-'+sig[0][0].replace(/[A-Z]/g,c=>'-'+c.toLowerCase())+']')].find(el=>sig.every(([k,v])=>el.dataset[k]===v)&&el.dataset.value===active.dataset.value);
     found?.focus({preventScroll:true});
@@ -971,27 +934,12 @@ document.addEventListener('click',async event=>{
     input.focus();
     return;
   }
-  const {set,value,node,expand,camera,clear}=el.dataset;
+  const {set,value,clear}=el.dataset;
   if(clear) {
     for (const key of clear.split(',')) state[key]=defaults[key];
     if(clear.split(',').includes('min')) history.pushState(null,'',href(journeyMode(),{sec:'areas'}));
   } else if(set){
     state[set]=value;
-    if(set==='graphMode'){refreshGraph(el);return;}
-  } else if(node||expand) {
-    if(node) g.selected=node;
-    if(expand) g.expanded.has(expand)?g.expanded.delete(expand):g.expanded.add(expand);
-    refreshGraph(el);
-    return;
-  } else if(camera){
-    if(camera==='reset')Object.assign(g,{x:0,y:0,zoom:1});
-    else g.zoom=Math.max(.45,Math.min(2.4,g.zoom*(camera==='in'?1.25:.8)));
-    refreshGraph(el);
-    return;
-  } else if('toggleTable' in el.dataset) {
-    state.graphTable=!state.graphTable;
-    refreshGraph(el);
-    return;
   } else if('export' in el.dataset){
     const rows=hasStudyData()?areaRows():[];
     const header='edição;área;participação_pct;júnior_pct;pleno_sênior_pct;liderança_pct;fonte';
@@ -1003,20 +951,6 @@ document.addEventListener('click',async event=>{
     return;
   } else return;
   render();
-});
-
-document.addEventListener('submit',async event=>{
-  if(!event.target.matches('[data-graph-query]')) return;
-  event.preventDefault();
-  const a=areas.find(a=>a.id===(opened?.kind==='graph'?opened.payload.split(':')[0]:route.mode==='laboratorio'?state.labArea:route.id));
-  const term=new FormData(event.target).get('node').trim().toLocaleLowerCase('pt-BR');
-  const node=term&&graphData(a).visible.find(n=>n.label.toLocaleLowerCase('pt-BR').includes(term));
-  if(!node) {event.target.querySelector('[data-graph-result]').textContent='Nenhum nó visível corresponde à busca. Expanda relações ou reveja os filtros.';return;}
-  g.selected=node.id;
-  refreshGraph();
-  const container=dialog.open?dialog:main;
-  container.querySelector('[data-graph-result]').textContent='Nó selecionado: '+node.label;
-  container.querySelector('[data-graph-query] input')?.focus({preventScroll:true});
 });
 
 async function selectRound(round,version) {
@@ -1039,17 +973,11 @@ document.addEventListener('change',async event=>{
     render();
     return;
   }
-  const {change,type}=el.dataset;
+  const {change}=el.dataset;
   if(el.dataset.seniorArea) {
     if(el.checked)viewerSeniorAreas.add(el.dataset.seniorArea);
     else viewerSeniorAreas.delete(el.dataset.seniorArea);
     render();
-    return;
-  }
-  if('graphSearch' in el.dataset) {
-    if(el.value) g.selected=el.value;
-    g.x=0;g.y=0;g.zoom=1;
-    refreshGraph(el);
     return;
   }
   if(change==='min'||change==='leading') {
@@ -1062,10 +990,6 @@ document.addEventListener('change',async event=>{
       dialog.querySelector('[data-change="'+change+'"]')?.focus({preventScroll:true});
       return;
     }
-  } else if(type) {
-    g.types.has(type)?g.types.delete(type):g.types.add(type);
-    refreshGraph(el);
-    return;
   } else return;
   render();
 });
@@ -1092,16 +1016,6 @@ document.addEventListener('input',event=>{
 document.addEventListener('pointerdown',event=>{
   const selection=document.querySelector('.seniority-dropdown[open]');
   if(selection&&!selection.contains(event.target))selection.open=false;
-  const viewport=event.target.closest('.graph-viewport');
-  if(!viewport||event.target.closest('button')||event.button!==0)return;
-  viewport.setPointerCapture(event.pointerId);
-  const stage=viewport.firstElementChild;
-  const startX=event.clientX-g.x,startY=event.clientY-g.y;
-  viewport.onpointermove=e=>{
-    g.x=e.clientX-startX;g.y=e.clientY-startY;
-    stage.style.setProperty('--dx',g.x+'px');stage.style.setProperty('--dy',g.y+'px');
-  };
-  viewport.onlostpointercapture=()=>viewport.onpointermove=null;
 });
 document.querySelector('.skip').addEventListener('click',event=>{
   event.preventDefault();

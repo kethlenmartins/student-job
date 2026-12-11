@@ -44,8 +44,8 @@
 .parallel-notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-4)}
 .parallel-notes~p{margin-block:var(--space-3)}
 .studio-sidebar{display:grid;grid-template-columns:minmax(0,310px) minmax(0,1fr);gap:var(--space-4);align-items:start}
-.studio-sidebar .compare-grid{grid-template-columns:1fr}
-.studio-sidebar .lab-fields{grid-template-columns:1fr}
+.studio-sidebar .compare-grid{grid-template-columns:minmax(0,1fr)}
+.studio-sidebar .lab-fields{grid-template-columns:minmax(0,1fr)}
 .filter-popover{display:inline-block;position:relative}
 .filter-popover>summary{cursor:pointer}
 .filter-popover>div{position:absolute;left:0;top:100%;width:min(700px,80vw);max-height:55vh;overflow:auto;z-index:5;box-shadow:var(--shadow-overlay);background:var(--surface)}
@@ -64,7 +64,7 @@
   .studio-sidebar{grid-template-columns:minmax(0,250px) minmax(0,1fr)}
 }
 @media(max-width:639px){
-  .compare-grid,.compare-grid[style*="--plots:3"],.parallel-notes,.studio-sidebar,.dashboard-cards.grid,.dashboard-cards.dense,.dashboard-cards.editorial{grid-template-columns:1fr}
+  .compare-grid,.compare-grid[style*="--plots:3"],.parallel-notes,.studio-sidebar,.dashboard-cards.grid,.dashboard-cards.dense,.dashboard-cards.editorial{grid-template-columns:minmax(0,1fr)}
   .lab-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
   .lab-fields select{padding:var(--space-1);font-size:12px}
   .lab-fields fieldset{grid-column:1/-1}

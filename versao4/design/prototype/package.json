@@ -10,9 +10,18 @@
     "start": "node scripts/start.mjs",
     "build": "node scripts/build.mjs",
     "test": "node experimentos/tests/model.test.mjs && node experimentos/tests/integrated-history.test.mjs",
-    "test:browser": "node scripts/test-browser.mjs"
+    "test:browser": "node scripts/test-browser.mjs",
+    "vendor": "node scripts/vendor.mjs"
   },
   "devDependencies": {
     "playwright": "1.57.0"
+  },
+  "dependencies": {
+    "cose-base": "2.2.0",
+    "cytoscape": "3.35.1",
+    "cytoscape-dagre": "4.1.0",
+    "cytoscape-fcose": "2.2.0",
+    "dagre": "0.8.5",
+    "layout-base": "2.0.1"
   }
 }

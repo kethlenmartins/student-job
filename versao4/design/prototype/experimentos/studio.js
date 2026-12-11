@@ -8,6 +8,7 @@ import {fallbackLab, allowedCharts, allowedQuestions, allowedMetrics, metricName
 import {legacyRounds, sections, historicalData, delta, allowsChange} from './history.js';
 
 import {publicationApi, cdlNavigation, enableChartTooltips, base} from '../publicacao.js';
+import {mountGraphLab} from './graph-lab.js';
 
 const role=await publicationApi('session');
 if(role.role!=='CDL'){
@@ -69,6 +70,8 @@ function render() {
   const screens={p08:p08,'lab-01':labOne,'lab-historico':historicalLab,'lab-02':labTwo,'lab-03':labThree,'lab-04':labFour};
   const dropdowns=[...main.querySelectorAll('.history-category-filter[open]')].map(el=>[el.id,el.querySelector('.hist-checks').scrollTop]);
   main.innerHTML=screens[state.route]()+(state.route==='p08'?'':'<div class="wrap">'+prototypeLinks()+'</div>');
+  const graphLab=main.querySelector('[data-kg-lab-slot]');
+  if(graphLab)mountGraphLab(graphLab);
   dropdowns.forEach(([id,scroll])=>{
     const details=document.getElementById(id);
     if(details){details.open=true;details.querySelector('.hist-checks').scrollTop=scroll;}
@@ -463,7 +466,8 @@ function labThree() {
     panel('inter-graph','Navegar por relações',fields(select('Tipo de competência','graphDepth',[['hard','Hard skills'],['soft','Soft skills']],c.graphDepth,'interaction'))+
       draw('radial',graph,{labels:true})+chartTable(graph,'Contagens de coocorrência')+
       (selected?'<p class="status-explanation"><strong>'+e(selected.label)+'</strong> · '+selected.values.filter((v,i)=>v&&graph.series[i]!==selected.label).length+' conexões com outras competências no recorte.</p>':'')+
-      overlayButton('interGraph','Explorar rede em modal'),'Arestas mostram coocorrências simuladas. Use os nós ou a tabela para consultar os vínculos.')+'</div>';
+      overlayButton('interGraph','Explorar rede em modal'),'Arestas mostram coocorrências simuladas. Use os nós ou a tabela para consultar os vínculos.')+
+    panel('kg-lab','Laboratório de grafos','<div data-kg-lab-slot></div>')+'</div>';
 }
 
 const layouts=[

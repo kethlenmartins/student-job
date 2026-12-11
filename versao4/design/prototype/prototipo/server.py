@@ -13,6 +13,7 @@ import threading
 from urllib.parse import parse_qs, unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
+PUBLIC_PREFIXES = ('/fonts/', '/vendor/', '/grafo/')
 PUBLIC_FILES = {'/index.html', '/app.js', '/style.css', '/tokens-v4.css', '/fixtures.js', '/publicacao.js', '/GOVERNANCA.md'}
 VERSIONS = json.loads(subprocess.check_output(['node', str(ROOT / 'prototipo/snapshots.mjs')]))
 INITIAL = {
@@ -203,7 +204,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             return self.response({'error': 'Acesso reservado ao CDL.'}, 403)
         if path.startswith('/prototipo/') or not (
-            path in PUBLIC_FILES or path == '/' or path.startswith('/fonts/') or cdl
+            path in PUBLIC_FILES or path == '/' or path.startswith(PUBLIC_PREFIXES) or cdl
         ):
             return self.response({'error': 'Acesso reservado ao CDL.'}, 403)
         if path != '/' and (ROOT / path.lstrip('/')).is_dir() and not is_studio:
