@@ -24,15 +24,15 @@ export function syntheticGraph(size, degree) {
   const areaCount = Math.max(3, Math.round(size / 60)), roleCount = Math.max(6, Math.round(size / 5));
   const skillCount = Math.max(8, size - areaCount - roleCount);
   const nodes = [], edges = [], pad = (n, w) => String(n).padStart(w, '0');
-  for (let i = 0; i < areaCount; i++) nodes.push({id: 'a' + i, label: 'Área ' + pad(i + 1, 2), type: 'Área', initial: true});
+  for (let i = 0; i < areaCount; i++) nodes.push({id: 'a' + i, label: 'Área ' + pad(i + 1, 2), type: 'Área'});
   for (let i = 0; i < roleCount; i++) {
-    nodes.push({id: 'c' + i, label: 'Cargo ' + pad(i + 1, 3), type: 'Cargo', initial: true});
+    nodes.push({id: 'c' + i, label: 'Cargo ' + pad(i + 1, 3), type: 'Cargo'});
     edges.push({source: 'a' + (i % areaCount), target: 'c' + i, rel: 'inclui', weight: 1});
   }
   const skillDegree = [];
   for (let i = 0; i < skillCount; i++) {
     const hard = i % 5 < 3;
-    nodes.push({id: 's' + i, label: (hard ? 'Hard ' : 'Soft ') + pad(i + 1, 4), type: hard ? 'Hard skill' : 'Soft skill', initial: true});
+    nodes.push({id: 's' + i, label: (hard ? 'Hard ' : 'Soft ') + pad(i + 1, 4), type: hard ? 'Hard skill' : 'Soft skill'});
     skillDegree.push(1);
   }
   const total = () => skillDegree.reduce((sum, v) => sum + v, 0);
@@ -68,20 +68,20 @@ export function historicalGraph(areaId, roundA, roundB) {
     entry[side] = value;
     weights.set(key, entry);
   };
-  const nodes = new Map([['area:' + area.id, {id: 'area:' + area.id, label: area.nome, type: 'Área', initial: true}]]);
+  const nodes = new Map([['area:' + area.id, {id: 'area:' + area.id, label: area.nome, type: 'Área'}]]);
   for (const side of ['A', 'B']) {
     const list = rows[side];
     const byRole = Map.groupBy(list, row => row.role);
     for (const [role, roleRows] of byRole) {
       const roleId = 'c:' + role;
-      nodes.set(roleId, nodes.get(roleId) ?? {id: roleId, label: role, type: 'Cargo', initial: true});
+      nodes.set(roleId, nodes.get(roleId) ?? {id: roleId, label: role, type: 'Cargo'});
       note('inclui|' + roleId, 'area:' + area.id, roleId, 'inclui', side, roleRows.length / list.length);
       for (const [kind, field, rel] of [['Hard skill', 'hard', 'exige'], ['Soft skill', 'soft', 'valoriza']]) {
         const counts = new Map();
         roleRows.forEach(row => row[field].forEach(skill => counts.set(skill, (counts.get(skill) ?? 0) + 1)));
         for (const [skill, count] of counts) {
           const id = field + ':' + skill;
-          nodes.set(id, nodes.get(id) ?? {id, label: skill, type: kind, initial: true});
+          nodes.set(id, nodes.get(id) ?? {id, label: skill, type: kind});
           note(rel + '|' + roleId + '|' + id, roleId, id, rel, side, count / roleRows.length);
         }
       }
@@ -99,7 +99,7 @@ export function historicalGraph(areaId, roundA, roundB) {
 }
 
 const datasets = {
-  area: {label: 'Área Dados · fixtures', size: 'pequeno', build: () => areaGraph(areas.find(a => a.id === 'dados'), {expandRoles: true}), layout: 'concentric'},
+  area: {label: 'Área Dados · fixtures', size: 'pequeno', build: () => areaGraph(areas.find(a => a.id === 'dados')), layout: 'concentric'},
   areas: {label: 'Todas as áreas · fixtures', size: 'médio', build: () => allAreasGraph(areas), layout: 'fcose'},
   s150: {label: 'Sintético · 150 nós', size: '150', build: s => syntheticGraph(150, s.density), layout: 'fcose', density: true},
   s600: {label: 'Sintético · 600 nós', size: '600', build: s => syntheticGraph(600, s.density), layout: 'concentric', density: true},

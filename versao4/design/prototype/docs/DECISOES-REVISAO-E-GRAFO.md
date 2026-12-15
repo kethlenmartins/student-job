@@ -10,11 +10,11 @@ Tudo aqui é demonstrativo. Nenhum backend, Supabase, Worker, agente Python, R2,
 
 | Modo | Controles |
 | --- | --- |
-| Viewer | Busca, centralizar, ajustar, tela cheia, tabela, expandir e recolher no painel. Sem layouts, filtros nem fixação |
+| Viewer | Busca, centralizar, ajustar, tela cheia, tabela, reduzir para a vizinhança e mostrar todas as entidades. Sem layouts, filtros nem fixação |
 | CDL | Tudo do Viewer, mais layouts, filtros de tipo, de relação e de peso, fixar nós e restaurar layout |
 | Laboratório | Tudo do CDL, mais conjuntos, densidade, tamanho dos nós, rótulos, espessura por peso e medição de desempenho |
 
-**Posições preservadas.** Selecionar, filtrar, expandir e recolher só alteram classes e visibilidade; nenhum layout roda. O layout executa em três momentos: na criação, ao trocar de layout e em "Restaurar layout". Ao expandir, os nós novos recebem uma posição em torno do nó pai, que é guardada, então reabrir os devolve ao mesmo lugar. Nós fixos permanecem onde estão mesmo quando o layout é trocado. A mesma instância é reencaixada quando o app redesenha a página, por isso nada se perde.
+**Posições preservadas.** Todas as entidades aparecem ao abrir o grafo. Selecionar, filtrar, reduzir para o nó e seus vizinhos diretos ou voltar ao grafo completo só alteram classes e visibilidade; nenhum layout roda. O layout executa na criação e ao trocar de layout. "Restaurar layout" devolve as posições do último layout. Nós fixos permanecem onde estão mesmo quando o layout é trocado. A mesma instância é reencaixada quando o app redesenha a página, por isso nada se perde.
 
 **Layouts.** Concêntrico é o padrão para grafos com um centro (área → cargos → competências). Dagre e árvore atendem leitura hierárquica; fCoSE e CoSE atendem exploração por força. O fCoSE tem partida aleatória, então seu resultado varia entre execuções.
 
@@ -22,7 +22,7 @@ Tudo aqui é demonstrativo. Nenhum backend, Supabase, Worker, agente Python, R2,
 
 **Dados.** As relações da área derivam das fixtures de perfis (`fixtures.js`); os pesos são ilustrativos e rotulados. Os conjuntos de 150, 600 e 1.500 nós são gerados de forma determinista (semente fixa, entidades nomeadas "Cargo 001", "Hard 0001") e rotulados como sintéticos. A comparação histórica usa os pesos reais das fixtures de cada rodada.
 
-**Acessibilidade.** O canvas não é navegável por teclado. Em seu lugar há a tabela de entidades e relações (que acompanha filtros e expansões), controles reais (botões, campos, selects) para todas as ações, e o painel de detalhes com vizinhos clicáveis.
+**Acessibilidade.** O canvas não é navegável por teclado. Em seu lugar há a tabela de entidades e relações (que acompanha filtros e redução), controles reais (botões, campos, selects) para todas as ações, e o painel de detalhes com vizinhos clicáveis.
 
 **Defeitos reais encontrados e corrigidos pelos testes.**
 1. A Cytoscape guarda em cache a posição do contêiner; abrir "Filtros" acima do canvas deslocava a página sem avisá-la e os cliques erravam o alvo por centenas de pixels. O cache agora é invalidado a cada interação.

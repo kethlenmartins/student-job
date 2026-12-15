@@ -40,7 +40,7 @@ const shorthand = ['Software','Infraestrutura','Dados e IA','Projetos','Qualidad
 
 const modes = {prototipo:'Protótipo',wireframes:'Wireframes',laboratorio:'Laboratório',publicacoes:'Publicações'};
 const defaults = {min:'0',leading:'',areaViz:'Treemap',senArea:'',senViz:'Empilhadas',engLevel:'',aiBand:'',aiArea:'',
-  sector:sectors?.[0]?.id||'',marketSkill:'Conceitos',skillTop:'0',areaHard:'',salaryRole:'',salaryLevel:'',comparisonLeft:'dev',comparisonRight:'dados',roleLeft:'1',roleRight:'2'};
+  sector:sectors?.[0]?.id||'',marketSkill:'Conceitos',skillTop:'0',areaSkillLevel:'',areaSkillRole:'',salaryRole:'',salaryLevel:'',comparisonLeft:'dev',comparisonRight:'dados',roleLeft:'1',roleRight:'2'};
 const state = {...defaults,persona:session.role==='CDL'&&!preview?'CDL':'Viewer', min:'0', ed:publication.edition, lab:'0', labArea:'dev', search:''};
 let route;
 const hiddenCDLSeniorAreas=new Set();
@@ -189,11 +189,13 @@ function selectedSeniorAreas(){
   return areas.filter(a=>(!state.senArea||a.id===state.senArea)&&!hiddenCDLSeniorAreas.has(a.id));
 }
 
-function section(id,title,content,caption='') {
+function section(id,title,content,caption='',tools='') {
   const metric=({indicadores:'areas',areas:'areas',senioridade:'senioridade',cargos:'cargos',
     ingles:'ingles',ia:'ia',remuneracao:'remuneracao',grafo:'grafo',geografia:'geografia',modalidade:'modalidade'})[id];
   if(metric)content=historical(metric,content);
-  return '<section class="panel section analytical" id="'+id+'" aria-labelledby="'+id+'-title"><h2 id="'+id+'-title" tabindex="-1">'+title+'</h2>'+
+  return '<section class="panel section analytical" id="'+id+'" aria-labelledby="'+id+'-title">'+
+    (tools?'<div class="section-heading"><h2 id="'+id+'-title" tabindex="-1">'+title+'</h2>'+tools+'</div>':
+      '<h2 id="'+id+'-title" tabindex="-1">'+title+'</h2>')+
     (caption?'<p class="muted">'+caption+'</p>':'')+content+'</section>';
 }
 
@@ -441,16 +443,20 @@ function skillGroup(title, rows, id='') {
     rows.map(([name,category,frequency,hint])=>skillButton(name,category,frequency,hint)).join('')+'</div></div>';
 }
 
-function marketSkillTree(category,entries) {
-  const known=entries.filter(([,n])=>n!==null).map(([name,n])=>({name,n,value:Number(n.replace(/[^0-9]/g,''))}));
-  const leaf=({name,n},x,y,w,h)=>{
-    const frequency=n+' menções';
+function skillTreemap(items,category) {
+  const leaf=({name,label,frequency},x,y,w,h)=>{
+    const accessibleLabel=frequency||label;
     return '<button class="skill-tile" type="button" data-overlay="skill" data-payload="'+safe(JSON.stringify([name,category,frequency]))+
-      '" aria-haspopup="dialog" aria-label="'+safe(name+' · '+frequency)+'" title="'+safe(name+' · '+frequency)+'" style="left:'+x+
-      '%;top:'+y+'%;width:'+w+'%;height:'+h+'%"><strong>'+safe(name)+'</strong><span>'+safe(n)+'</span></button>';
+      '" aria-haspopup="dialog" aria-label="'+safe(name+' · '+accessibleLabel)+'" title="'+safe(name+' · '+accessibleLabel)+'" style="left:'+x+
+      '%;top:'+y+'%;width:'+w+'%;height:'+h+'%"><strong>'+safe(name)+'</strong><span>'+safe(label)+'</span></button>';
   };
   return '<div class="tree skill-treemap" role="group" aria-label="Treemap · '+category+'">'+
-    treemapTiles(known,x=>x.value,leaf)+'</div>';
+    treemapTiles(items,x=>x.value,leaf)+'</div>';
+}
+
+function marketSkillTree(category,entries) {
+  const known=entries.filter(([,n])=>n!==null).map(([name,n])=>({name,label:n,value:Number(n.replace(/[^0-9]/g,'')),frequency:n+' menções'}));
+  return skillTreemap(known,category);
 }
 
 function marketSkills() {
@@ -473,28 +479,35 @@ function marketSkills() {
 }
 
 function areaSkillGroups(a) {
-  const groups=new Map();
-  const labelByType={lang:'Linguagens',tool:'Ferramentas',hard:'Conceitos e técnicas'};
-  a.niveis.forEach((n,i)=>{
-    const level=categories[i];
-    if(state.areaHard&&state.areaHard!==level)return;
-    n.chips.filter(c=>c.c!=='soft').forEach(c=>{
-      const label=hardMarket.Sistemas.some(([name])=>name===c.t)?'Sistemas':labelByType[c.c];
-      if(!groups.has(label))groups.set(label,new Map());
-      const skills=groups.get(label);
-      if(!skills.has(c.t))skills.set(c.t,new Set());
-      skills.get(c.t).add(level);
-    });
-  });
-  const softRows=a.softSkills.slice().sort((x,y)=>parseFloat(y.v.replace(',','.'))-parseFloat(x.v.replace(',','.')));
-  const hard=localFilters([['areaHard','Senioridade nas hard skills',[['','Todas'],...categories.map(c=>[c,c])]]])+
-    ['Linguagens','Conceitos e técnicas','Sistemas','Ferramentas'].filter(label=>groups.has(label)).map(label=>
-      skillGroup(label,[...groups.get(label)].map(([name,levels])=>[name,label,'','Exemplo publicado · '+[...levels].join(', ')]))).join('')+
-    '';
-  const soft=softRows.map(row=>[row.t,'Comportamentais',row.v+' nesta área']);
-  return '<div class="columns integrated-columns skill-columns"><div><h3>Hard skills</h3>'+historical('hard',hard,{level:state.areaHard})+'</div>'+
-    (historicalUI?'<div id="soft"><h3>Soft skills</h3>'+historical('soft',skillGroup('',soft))+'</div>':skillGroup('Soft skills',soft,'soft'))+'</div>'+
-    notePopover('Cobertura das competências','As hard skills são exemplos publicados por senioridade. O estudo não informa contagens para esses exemplos nem o denominador específico dos percentuais de soft skills da área.');
+  const level=categories.indexOf(state.areaSkillLevel);
+  const roles=titulos[a.id].filter(role=>!state.areaSkillRole||role.id===state.areaSkillRole);
+  // Perfis de exemplo: a ordem das habilidades define o recorte visual por senioridade.
+  const counts=key=>{
+    const result=new Map();
+    for(const role of roles) {
+      const skills=level<0?role[key]:key==='hard'?
+        (level===0?role.hard.slice(0,2):level===1?role.hard:role.hard.slice(1)):
+        (level===0?role.soft.slice(0,1):level===1?role.soft:role.soft.slice(1));
+      for(const name of skills)result.set(name,(result.get(name)||0)+1);
+    }
+    return [...result].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'pt-BR'));
+  };
+  const hard=counts('hard'), soft=counts('soft');
+  const label=count=>count+' '+(count===1?'cargo':'cargos');
+  const tiles=hard.map(([name,count])=>({name,value:count,label:label(count),frequency:''}));
+  const max=soft[0]?.[1]||1;
+  const ranking='<ol class="soft-ranking" aria-label="Ranking de soft skills da área">'+soft.map(([name,count])=>
+    '<li><span class="soft-name">'+skillButton(name,'Comportamentais','',label(count))+'</span>'+
+    '<span class="soft-track" aria-hidden="true"><i style="width:'+count/max*100+'%"></i></span><strong>'+count+'</strong></li>').join('')+'</ol>';
+  return '<div class="columns integrated-columns skill-columns area-skills"><div><h3>Hard skills</h3><div class="skill-chart">'+
+    skillTreemap(tiles,'Hard skills da área')+'</div></div><div><h3>Soft skills</h3><div class="soft-chart">'+ranking+'</div></div></div>';
+}
+
+function areaSkillFilters(a) {
+  return '<div class="filters area-skill-filters">'+
+    '<label>Senioridade'+select('areaSkillLevel',[['','Todas'],...categories.map(level=>[level,level])],'Senioridade das competências')+'</label>'+
+    '<label>Cargo'+select('areaSkillRole',[['','Todos'],...titulos[a.id].map(role=>[role.id,role.nome])],'Cargo das competências')+'</label>'+
+    '</div>';
 }
 
 function methodology(showNotes=true) {
@@ -574,7 +587,7 @@ function detail(a) {
     section('senioridade','Distribuição de senioridade',seniority([{name:a.nome,values:levels(a)}],'Empilhadas')+
       notePopover('Denominador e cobertura','Percentuais publicados dentro da área. Total dos níveis apresentados: '+pct(levels(a).reduce((sum,p)=>sum+p,0))+'. Ver metodologia para divergências e categorias não informadas.'))+
     section('cargos','Principais cargos',roleList(a))+
-    section('hard','Competências da área',areaSkillGroups(a))+
+    section('hard','Competências da área',areaSkillGroups(a),'',areaSkillFilters(a))+
     section('remuneracao','Remuneração',localFilters([
       ['salaryLevel','Senioridade salarial',[['','Todas'],...altLevels.map((x,i)=>[String(i),x])]],
       ...(state.persona==='CDL'?[['salaryRole','Cargo na remuneração',[['','Todos'],...salarios[a.id].roles.map(r=>[r.role,r.role])]]]:[])])+
@@ -616,9 +629,8 @@ function legacyGraphId(areaId,raw) {
 }
 function urlGraphIntent(areaId) {
   const focus=route.query.get('cargo');
-  const expand=route.query.get('exp')?.split(',') || (focus?['r'+focus]:[]);
   const selected=route.query.get('no') || (focus?'r'+focus:'');
-  return {expandIds:expand.map(id=>legacyGraphId(areaId,id)),selectId:selected?legacyGraphId(areaId,selected):''};
+  return {selectId:selected?legacyGraphId(areaId,selected):''};
 }
 function attachGraphs() {
   const claimed=new Set();
@@ -634,7 +646,7 @@ function attachGraphs() {
     if(route.mode!=='laboratorio'&&main.contains(slot)&&controller.queryKey!==location.hash) {
       controller.queryKey=location.hash;
       const fromUrl=urlGraphIntent(key.split(':')[1]);
-      if(fromUrl.expandIds.length||fromUrl.selectId) controller.apply(fromUrl);
+      if(fromUrl.selectId) controller.apply(fromUrl);
     }
   }
 }
@@ -767,7 +779,7 @@ function openOverlay(kind,payload,trigger) {
   opened={kind,payload};
   if(kind==='graph') {
     const [id,role]=payload.split(':');
-    if(role) graphIntent.set('area:'+id,{expandIds:['r'+id+':'+role],selectId:'r'+id+':'+role});
+    if(role) graphIntent.set('area:'+id,{selectId:'r'+id+':'+role});
   }
   renderOverlay();
   if(!dialog.open) dialog.showModal();
@@ -821,7 +833,7 @@ function render(keepFocus=true) {
   state.min=hasStudyData()&&['20','25','40',...(state.persona==='CDL'?['43','50']:[])].includes(min)?min:'0';
   state.leading=hasStudyData()&&state.persona==='CDL'&&['1','2','3'].includes(route.query.get('nivel'))?route.query.get('nivel'):'';
   if(state.persona==='Viewer') {state.skillTop='0';state.salaryRole='';}
-  if(state.renderArea!==a?.id){state.salaryRole='';state.areaHard='';state.renderArea=a?.id;}
+  if(state.renderArea!==a?.id){state.salaryRole='';state.areaSkillLevel='';state.areaSkillRole='';state.renderArea=a?.id;}
   state.search=hasSearch?(route.query.get('busca')||''):'';
   const noticeKey=route.query.get('aviso');
   const invalidLeading=route.query.has('nivel')&&!state.leading;

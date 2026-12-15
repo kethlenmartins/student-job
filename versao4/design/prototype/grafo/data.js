@@ -16,29 +16,29 @@ export const graphSource = 'Relações sintéticas · pesos ilustrativos';
 const hardWeights = [0.9, 0.7, 0.5];
 const softWeights = [0.6, 0.4];
 
-function addArea(area, nodes, edges, {expandRoles = false} = {}) {
+function addArea(area, nodes, edges) {
   const areaId = 'area:' + area.id;
-  nodes.set(areaId, {id: areaId, label: area.nome, type: 'Área', initial: true});
+  nodes.set(areaId, {id: areaId, label: area.nome, type: 'Área'});
   for (const role of titulos[area.id]) {
     const roleId = 'r' + area.id + ':' + role.id;
-    nodes.set(roleId, {id: roleId, label: role.nome, type: 'Cargo', details: role.descricao, initial: true, open: 'Abrir cargo', area: area.id, roleId: role.id});
+    nodes.set(roleId, {id: roleId, label: role.nome, type: 'Cargo', details: role.descricao, open: 'Abrir cargo', area: area.id, roleId: role.id});
     edges.push({source: areaId, target: roleId, rel: 'inclui', weight: 1});
     role.hard.forEach((skill, i) => {
       const id = 'hard:' + skill;
-      nodes.set(id, nodes.get(id) ?? {id, label: skill, type: 'Hard skill', initial: expandRoles});
+      nodes.set(id, nodes.get(id) ?? {id, label: skill, type: 'Hard skill'});
       edges.push({source: roleId, target: id, rel: 'exige', weight: hardWeights[i] ?? 0.4});
     });
     role.soft.forEach((skill, i) => {
       const id = 'soft:' + skill;
-      nodes.set(id, nodes.get(id) ?? {id, label: skill, type: 'Soft skill', initial: expandRoles});
+      nodes.set(id, nodes.get(id) ?? {id, label: skill, type: 'Soft skill'});
       edges.push({source: roleId, target: id, rel: 'valoriza', weight: softWeights[i] ?? 0.3});
     });
   }
 }
 
-export function areaGraph(area, options = {}) {
+export function areaGraph(area) {
   const nodes = new Map(), edges = [];
-  addArea(area, nodes, edges, options);
+  addArea(area, nodes, edges);
   return {id: 'area-' + area.id, title: area.nome, source: graphSource, types: nodeTypes, relations: relationTypes,
     root: 'area:' + area.id, nodes: [...nodes.values()], edges: edges.map((e, i) => ({...e, id: 'e' + i}))};
 }

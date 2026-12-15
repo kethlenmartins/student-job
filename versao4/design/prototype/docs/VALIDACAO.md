@@ -30,9 +30,9 @@ Data: 11/12/2026. Branch `feat/cdl-viewer-prototype`. Ambiente: macOS, Node 26.3
 | --- | --- |
 | Arraste de nós com mouse | `grafo.cjs`: só o nó arrastado muda de posição, no Viewer e no CDL |
 | Arraste com toque | `grafo.cjs`: gesto de dedo por CDP (`touchStart`, `touchMove`, `touchEnd`) em contexto móvel; só o nó arrastado se move |
-| Preservação de posições | `grafo.cjs`: selecionar nó e aresta, expandir, recolher, reabrir, filtrar tipo, relação e peso, buscar e tela cheia não movem os nós já visíveis |
+| Preservação de posições | `grafo.cjs`: selecionar nó e aresta, reduzir a vizinhança, restaurar o grafo completo, filtrar tipo, relação e peso, buscar e tela cheia não movem os nós |
 | Filtros do grafo | Tipo de nó, relação e peso mínimo |
-| Seleção e expansão | Nó, aresta, expandir e recolher vizinhança, busca que revela o caminho até uma entidade oculta |
+| Seleção e redução | Todas as entidades aparecem ao abrir; nó, aresta, redução à vizinhança direta e restauração; busca por entidade oculta pela redução restaura a vista completa |
 | Fixar, layouts, restaurar | Nó fixo não se move, nem ao trocar o layout; Dagre, fCoSE, restaurar devolve o nó |
 | Tabela acessível, tela cheia | `grafo.cjs` |
 | Laboratório de grafos | Conjuntos de 150, 600 e 1.500 nós, densidade, tamanho dos nós, rótulos, medição de quadros, legenda de variação histórica |

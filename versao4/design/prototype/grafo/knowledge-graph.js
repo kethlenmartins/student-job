@@ -1,12 +1,12 @@
 // Componente reutilizável de Knowledge Graph sobre a Cytoscape.js (vendor/, sem bundler).
 //
 // Princípios:
-// - Selecionar, filtrar, expandir ou recolher só altera classes e visibilidade; nenhum layout é executado.
+// - Selecionar, filtrar ou reduzir a vizinhança só altera classes e visibilidade; nenhum layout é executado.
 // - O layout roda na criação, ao trocar de layout e em "Restaurar layout".
 // - A instância é reaproveitável: attach() move o componente para outro contêiner sem perder posições.
 //
 // Dataset: {id, title, source, types:{tipo:{color,level,size}}, relations:{rel:{label,style}},
-//   nodes:[{id,label,type,details?,initial?}], edges:[{id?,source,target,rel,weight,change?}], root?}
+//   nodes:[{id,label,type,details?}], edges:[{id?,source,target,rel,weight,change?}], root?}
 
 const VENDOR = ['cytoscape.min.js', 'layout-base.js', 'cose-base.js', 'cytoscape-fcose.js', 'dagre.min.js', 'cytoscape-dagre.js'];
 let engine;
@@ -75,9 +75,8 @@ export async function createKnowledgeGraph(host, dataset, options = {}) {
     hiddenTypes: new Set(), hiddenRels: new Set(), labels: options.labels || 'todos', sizeBy: options.sizeBy || 'tipo',
     weightedEdges: options.weightedEdges ?? true,
   };
-  const sources = new Map();   // nó -> conjunto de nós que o revelaram ('init' = visível desde o início)
-  const home = new Map();      // posição de origem de cada nó (layout inicial ou primeira revelação)
-  const placed = new Set();
+  let reducedTo = null;
+  const home = new Map();      // posição de origem de cada nó no layout
   const metrics = {nodes: dataset.nodes.length, edges: dataset.edges.length, layoutMs: 0, buildMs: 0, frameMs: null};
   const t0 = performance.now();
 
@@ -162,9 +161,10 @@ export async function createKnowledgeGraph(host, dataset, options = {}) {
 
   // --- visibilidade (sem layout) ---
   function applyVisibility() {
+    const neighborhood = reducedTo ? new Set([reducedTo, ...neighborsOf(reducedTo)]) : null;
     cy.batch(() => {
       cy.nodes().forEach(n => {
-        const on = (sources.get(n.id())?.size > 0) && !state.hiddenTypes.has(n.data('type'));
+        const on = (!neighborhood || neighborhood.has(n.id())) && !state.hiddenTypes.has(n.data('type'));
         n.toggleClass('off', !on);
       });
       cy.edges().forEach(e => {
@@ -187,49 +187,10 @@ export async function createKnowledgeGraph(host, dataset, options = {}) {
     cy.batch(() => cy.nodes().forEach(n => n.toggleClass('nolabel', state.labels === 'nenhum' || (state.labels === 'selecionados' && !n.hasClass('sel') && !n.hasClass('root')))));
   }
 
-  // --- expansão e recolhimento (preserva posições) ---
+  // --- redução da vista (preserva posições) ---
   const neighborsOf = id => cy.getElementById(id).neighborhood('node').map(n => n.id());
-  function expand(id) {
-    const parent = cy.getElementById(id);
-    const fresh = [];
-    for (const nid of neighborsOf(id)) {
-      const set = sources.get(nid) ?? new Set();
-      if (!set.size) fresh.push(nid);
-      set.add(id);
-      sources.set(nid, set);
-    }
-    expanded.add(id);
-    const toPlace = fresh.filter(nid => !placed.has(nid));
-    if (toPlace.length) {
-      const visible = visibleNodes().filter(n => !fresh.includes(n.id()));
-      const centroid = visible.length ? visible.boundingBox() : null;
-      const cx = centroid ? (centroid.x1 + centroid.x2) / 2 : 0, cyy = centroid ? (centroid.y1 + centroid.y2) / 2 : 0;
-      const p = parent.position();
-      const away = Math.hypot(p.x - cx, p.y - cyy) < 4 ? -Math.PI / 2 : Math.atan2(p.y - cyy, p.x - cx);
-      const spread = Math.min(Math.PI * 1.7, 0.55 * toPlace.length + 0.3);
-      const radius = 80 + 7 * toPlace.length;
-      toPlace.forEach((nid, i) => {
-        const angle = away - spread / 2 + (toPlace.length === 1 ? spread / 2 : spread * i / (toPlace.length - 1));
-        const position = {x: p.x + radius * Math.cos(angle), y: p.y + radius * Math.sin(angle)};
-        cy.getElementById(nid).position(position);
-        home.set(nid, {...position});
-        placed.add(nid);
-      });
-    }
-    applyVisibility();
-  }
-  function collapse(id) {
-    expanded.delete(id);
-    for (const nid of neighborsOf(id)) {
-      const set = sources.get(nid);
-      if (!set || !set.has(id)) continue;
-      set.delete(id);
-      if (!set.size) { sources.delete(nid); if (expanded.has(nid)) collapse(nid); }
-    }
-    applyVisibility();
-  }
-  const expanded = new Set();
-  const hiddenNeighbors = id => neighborsOf(id).filter(nid => isOff(cy.getElementById(nid)));
+  function reduceTo(id) { reducedTo = id; applyVisibility(); afterFilter(); }
+  function showAll() { reducedTo = null; applyVisibility(); afterFilter(); }
 
   // --- seleção e painel ---
   function select(id) {
@@ -272,13 +233,12 @@ export async function createKnowledgeGraph(host, dataset, options = {}) {
     }
     const id = state.selected, node = cy.getElementById(id), meta = nodeIndex.get(id);
     const visibleLinks = node.connectedEdges().filter(e => !isOff(e));
-    const hidden = hiddenNeighbors(id).length;
     const pinned = node.locked();
     panel.innerHTML = '<div class="crumb">' + esc(meta.type) + '</div><h3>' + esc(meta.label) + '</h3>' +
       (meta.details ? '<p>' + esc(meta.details) + '</p>' : '') +
-      '<p class="muted">' + visibleLinks.length + ' relações visíveis' + (hidden ? ' · ' + hidden + ' ocultas' : '') + '</p>' +
+      '<p class="muted">' + visibleLinks.length + ' relações visíveis</p>' +
       '<div class="kg-actions">' +
-        (hidden || expanded.has(id) ? '<button type="button" class="action" data-kg-act="' + (hidden ? 'expand' : 'collapse') + '">' + (hidden ? 'Expandir' : 'Recolher') + ' vizinhança</button>' : '') +
+        '<button type="button" class="action" data-kg-act="' + (reducedTo === id ? 'show-all' : 'reduce') + '">' + (reducedTo === id ? 'Mostrar todas as entidades' : 'Diminuir vizinhança') + '</button>' +
         (full ? '<button type="button" class="action" data-kg-act="pin" aria-pressed="' + pinned + '">' + (pinned ? 'Liberar nó' : 'Fixar nó') + '</button>' : '') +
         '<button type="button" class="action" data-kg-act="focus">Centralizar nó</button>' +
         (options.onOpen && meta.open ? '<button type="button" class="action" data-kg-act="open">' + esc(meta.open) + '</button>' : '') +
@@ -298,7 +258,6 @@ export async function createKnowledgeGraph(host, dataset, options = {}) {
       layout.one('layoutstop', () => {
         pinned.forEach(([n, p]) => n.position(p));
         eles.nodes().forEach(n => home.set(n.id(), {...n.position()}));
-        eles.nodes().forEach(n => placed.add(n.id()));
         metrics.layoutMs = Math.round(performance.now() - started);
         options.onMetrics?.(metrics);
         resolve();
@@ -329,8 +288,7 @@ export async function createKnowledgeGraph(host, dataset, options = {}) {
       cy.resize();
     },
     destroy() { cy.destroy(); root.remove(); },
-    select, selectEdge, expand, collapse,
-    toggleExpand(id) { hiddenNeighbors(id).length ? expand(id) : collapse(id); renderPanel(); renderTable(); },
+    select, selectEdge, reduceTo, showAll,
     pin(id, on = !cy.getElementById(id).locked()) {
       const node = cy.getElementById(id);
       node.toggleClass('pinned', on);
@@ -363,19 +321,8 @@ export async function createKnowledgeGraph(host, dataset, options = {}) {
     setSizeBy(value) { state.sizeBy = value; updateSizes(); },
     setWeightedEdges(value) { state.weightedEdges = value; updateEdgeWidths(); },
     reveal(id) {
-      if (!isOff(cy.getElementById(id))) return true;
-      // busca em largura a partir dos nós visíveis; expande o caminho até a entidade
-      const seen = new Map(visibleNodes().map(n => [n.id(), null]));
-      const queue = [...seen.keys()];
-      while (queue.length) {
-        const current = queue.shift();
-        if (current === id) break;
-        for (const next of neighborsOf(current)) if (!seen.has(next)) { seen.set(next, current); queue.push(next); }
-      }
-      if (!seen.has(id)) return false;
-      const path = [];
-      for (let at = seen.get(id); at; at = seen.get(at)) path.unshift(at);
-      path.forEach(expand);
+      if (reducedTo && !isOff(cy.getElementById(id))) return true;
+      if (reducedTo) showAll();
       return !isOff(cy.getElementById(id));
     },
     search(term) {
@@ -389,7 +336,7 @@ export async function createKnowledgeGraph(host, dataset, options = {}) {
       return hit.id;
     },
     snapshot() {
-      return {layout: state.layout, selected: state.selected, expanded: [...expanded], pinned: cy.nodes('.pinned').map(n => n.id()),
+      return {layout: state.layout, selected: state.selected, reducedTo, pinned: cy.nodes('.pinned').map(n => n.id()),
         visible: visibleNodes().map(n => n.id()), visibleNodes: visibleNodes().length, visibleEdges: visibleEdges().length, zoom: cy.zoom(), pan: cy.pan(),
         positions: Object.fromEntries(cy.nodes().map(n => [n.id(), n.position()]))};
     },
@@ -400,8 +347,7 @@ export async function createKnowledgeGraph(host, dataset, options = {}) {
       options.onMetrics?.(metrics);
       return metrics.frameMs;
     },
-    apply({expandIds = [], selectId} = {}) {
-      expandIds.filter(id => nodeIndex.has(id) && !expanded.has(id)).forEach(id => { controller.reveal(id); expand(id); });
+    apply({selectId} = {}) {
       if (selectId && nodeIndex.has(selectId)) { controller.reveal(selectId); select(selectId); }
       renderTable();
     },
@@ -453,8 +399,8 @@ export async function createKnowledgeGraph(host, dataset, options = {}) {
       el.hidden = !el.hidden;
       event.target.closest('button').setAttribute('aria-pressed', String(!el.hidden));
       renderTable();
-    } else if (act === 'expand' && id) { expand(id); renderPanel(); renderTable(); }
-    else if (act === 'collapse' && id) { collapse(id); renderPanel(); renderTable(); }
+    } else if (act === 'reduce' && id) reduceTo(id);
+    else if (act === 'show-all') showAll();
     else if (act === 'pin' && id) controller.pin(id);
     else if (act === 'focus' && id) controller.center(id);
     else if (act === 'open' && id) options.onOpen?.(nodeIndex.get(id));
@@ -504,9 +450,6 @@ export async function createKnowledgeGraph(host, dataset, options = {}) {
   });
 
   // --- inicialização ---
-  const initial = new Set(dataset.nodes.filter(n => n.initial || n.id === dataset.root).map(n => n.id));
-  if (!initial.size) dataset.nodes.forEach(n => initial.add(n.id));
-  initial.forEach(id => sources.set(id, new Set(['init'])));
   applyVisibility(); updateSizes(); updateEdgeWidths(); updateLabels();
   await runLayout(state.layout, currentEles(), false);
   fitView();

@@ -37,7 +37,7 @@ O Viewer e o CDL são separados só pela rota: sem login, sem código e sem bot�
 | Estudo de Carreiras em Tecnologia, só a publicação vigente | `/#/prototipo` |
 | Barra própria só com "Estudo"; sem seletor de rodadas, histórico, curadoria nem versões candidatas | `app.js` |
 | Treemap, senioridade por área, inglês, IA, hard e soft skills, setores, variação histórica | `/#/prototipo` |
-| Página de área com cargos e **Knowledge Graph simplificado** (busca, expandir, tela cheia, tabela) | `/#/prototipo/area/dados` |
+| Página de área com cargos e **Knowledge Graph simplificado** (busca, redução à vizinhança, tela cheia, tabela) | `/#/prototipo/area/dados` |
 
 ### CDL (`/cdl/`)
 

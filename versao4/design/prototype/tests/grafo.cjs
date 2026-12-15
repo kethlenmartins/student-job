@@ -24,7 +24,7 @@ const screenPoint=async(page,id)=>{
   }
   return {x:point.x,y:point.y};
 };
-// Só os nós que já estavam visíveis contam: os ocultos ainda não têm posição definida.
+// A redução preserva as posições de todos os nós, inclusive os temporariamente ocultos.
 const unmoved=(before,after,except=[])=>(before.visible||Object.keys(before.positions)).every(id=>except.includes(id)||near(before.positions[id],after.positions[id]));
 
 async function mouseDrag(page,id,dx,dy){
@@ -57,15 +57,18 @@ async function open(page,path){
     assert.equal((await viewer.request.get(base+'vendor/cytoscape.min.js')).status(),200);
     assert.equal((await viewer.request.get(base+'grafo/data.js')).status(),200);
     for(const p of ['experimentos/graph-lab.js','experimentos/data.js','api/cdl/catalog'])assert.equal((await viewer.request.get(base+p)).status(),403,p);
-    // Viewer arrasta e expande
+    // Viewer começa completo e pode reduzir para a vizinhança selecionada
     const vBefore=await snapshot(v);
+    assert.equal(vBefore.visibleNodes,await api(v,k=>k.dataset.nodes.length));
     await mouseDrag(v,'rdados:1',60,30);
     const vAfter=await snapshot(v);
     assert(!near(vBefore.positions['rdados:1'],vAfter.positions['rdados:1']));
     assert(unmoved(vBefore,vAfter,['rdados:1']));
     await v.mouse.click(...Object.values(await screenPoint(v,'rdados:1')));
-    await vk.getByRole('button',{name:'Expandir vizinhança'}).click();
-    assert((await snapshot(v)).visibleNodes>vBefore.visibleNodes);
+    await vk.getByRole('button',{name:'Diminuir vizinhança'}).click();
+    assert((await snapshot(v)).visibleNodes<vBefore.visibleNodes);
+    await vk.getByRole('button',{name:'Mostrar todas as entidades'}).click();
+    assert.equal((await snapshot(v)).visibleNodes,vBefore.visibleNodes);
     await viewer.close();
 
     // ---- CDL: controles completos, arraste e preservação de posições ----
@@ -78,7 +81,8 @@ async function open(page,path){
     assert.equal(await kg.getAttribute('data-mode'),'cdl');
     for(const name of ['Centralizar','Ajustar','Restaurar layout','Tela cheia','Tabela'])assert.equal(await kg.getByRole('button',{name,exact:true}).count(),1,name);
     const initial=await snapshot(page);
-    assert.equal(initial.visibleNodes,3,'área e dois cargos');
+    assert.equal(initial.visibleNodes,await api(page,k=>k.dataset.nodes.length),'todas as entidades aparecem no início');
+    assert.equal(initial.visibleEdges,await api(page,k=>k.dataset.edges.length),'todas as relações aparecem no início');
 
     // arrastar com o mouse: só o nó arrastado muda
     await mouseDrag(page,'rdados:1',90,50);
@@ -99,17 +103,16 @@ async function open(page,path){
     await kg.locator('.kg-panel .crumb',{hasText:'Relação'}).waitFor();
     assert(unmoved(afterDrag,await snapshot(page)));
 
-    // expandir e recolher a vizinhança
+    // reduzir para a vizinhança e restaurar o grafo completo
     await page.mouse.click(...Object.values(await screenPoint(page,'rdados:2')));
-    await kg.getByRole('button',{name:'Expandir vizinhança'}).click();
+    await kg.getByRole('button',{name:'Diminuir vizinhança'}).click();
     s=await snapshot(page);
-    assert(s.visibleNodes>3);
-    assert(unmoved(afterDrag,s),'expandir não reposiciona os nós existentes');
-    const expandedPositions=s.positions;
-    await kg.getByRole('button',{name:'Recolher vizinhança'}).click();
-    assert.equal((await snapshot(page)).visibleNodes,3);
-    await kg.getByRole('button',{name:'Expandir vizinhança'}).click();
-    assert(unmoved({positions:expandedPositions,visible:s.visible},await snapshot(page)),'reabrir devolve os nós ao mesmo lugar');
+    assert(s.visibleNodes<initial.visibleNodes);
+    assert.equal(s.reducedTo,'rdados:2');
+    assert(unmoved(afterDrag,s),'reduzir não reposiciona os nós');
+    await kg.getByRole('button',{name:'Mostrar todas as entidades'}).click();
+    assert.equal((await snapshot(page)).visibleNodes,initial.visibleNodes);
+    assert(unmoved(afterDrag,await snapshot(page)),'restaurar devolve todos os nós às mesmas posições');
 
     // filtros de tipo, relação e peso: sem relayout
     const beforeFilters=await snapshot(page);
@@ -132,13 +135,15 @@ async function open(page,path){
     await kg.locator('[data-kg-weight]').dispatchEvent('input');
     assert(unmoved(beforeFilters,await snapshot(page)));
 
-    // busca por entidade oculta: revela o caminho e seleciona
-    await kg.getByRole('button',{name:'Recolher vizinhança'}).click().catch(()=>{});
+    // busca por entidade oculta pela redução: restaura a vista completa e seleciona
+    await api(page,k=>k.select('area:dados'));
+    await kg.getByRole('button',{name:'Diminuir vizinhança'}).click();
     await kg.getByLabel('Buscar entidade').fill('Python');
     await kg.getByLabel('Buscar entidade').press('Enter');
     s=await snapshot(page);
     assert.equal(s.selected,'hard:Python');
-    assert(s.visibleNodes>3);
+    assert.equal(s.visibleNodes,initial.visibleNodes);
+    assert.equal(s.reducedTo,null);
 
     await kg.getByRole('button',{name:'Ajustar',exact:true}).click();
     // fixar e liberar
@@ -270,6 +275,6 @@ async function open(page,path){
       await ctx.close();
     }
     assert.deepEqual(errors,[]);
-    console.log('Grafo validado: Viewer simplificado, arraste com mouse e toque, posições preservadas, filtros, seleção, expansão, fixação, layouts, busca, tabela, tela cheia, laboratório e 320/390/768/1440 px.');
+    console.log('Grafo validado: todas as entidades iniciais, redução e restauração da vizinhança, arraste com mouse e toque, posições preservadas, filtros, seleção, fixação, layouts, busca, tabela, tela cheia, laboratório e 320/390/768/1440 px.');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});
