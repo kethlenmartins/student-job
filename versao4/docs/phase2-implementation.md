@@ -1,0 +1,24 @@
+# Fase 2 — implementação local
+
+Base `e1544eaa590419e17a088f87473ee405fe8092fd`, branch `feat/cdl-real-data-integration`. Foram lidos os sete artefatos da auditoria inicial (`frontend-inventory`, `historical-data-schema`, `notebook-metric-catalog`, `visualization-data-mapping.csv`, `integration-architecture-proposal`, `v4-integration-gap-analysis`, `auditoria-paridade-metodologica-v3-v4`) e os três relatórios da Fase 1.
+
+## Entrega
+
+- `skill-catalog-v1.json` é extraído da aba `skills` dos critérios snapshot-10/2025 e da planilha local 2026, com 134 colunas por pesquisa, nome, coluna, tipo, domínio/classe, aliases da planilha, fonte e hash da planilha. O vínculo da planilha local 2026 com julho é por cabeçalho idêntico; a edição de critérios de julho não foi comprovada byte a byte e permanece qualificada. `programação` é mapeada a hard skill; `hard skill` e `soft skill` seguem a coluna `Tipo`; formação e idioma mantêm `kind=null`. Não há fusão de competências entre pesquisas só por semelhança.
+- `historical.py` continua sendo o motor que lê as Golds preservadas, valida o catálogo contra o cabeçalho, agrega coortes de área, senioridade, título literal e IA e materializa contagens de flags 1 e inválidas. `SKILL-01`, `SKILL-02` e `AI-01` globais entram no mesmo contrato de métricas da Fase 1. Cada flag só entra no denominador quando vale `0` ou `1`; a coluna faltante bloqueia a geração. O catálogo e as coortes compactas completam o produto v2.
+- `historical-access.js` conserva o provedor local da Fase 1 e o cache por pesquisa. Os recortes somam coortes completas, nunca rankings truncados. Expõe catálogo, competências, IA e perfis observados. Cada resultado percentual tem população, numerador, denominador, cobertura, disponibilidade, versão e proveniência. Filtros: pesquisa, área, senioridade, título literal, categoria e IA.
+- O CDL usa os mesmos painéis, tabelas e navegação de `app.js`. Exibe rankings hard/soft, demais competências, IA, perfis e detalhes de título na visão geral e de área. O Viewer e a publicação vigente não foram alterados. Remuneração, inglês exigido, setores e Knowledge Graph continuam com indisponibilidade explícita.
+
+## Política de perfil e método
+
+Cada perfil é um título **observado** dentro do snapshot, com distribuição de área e senioridade, hard/soft mais mencionadas, IA, população e cobertura nos indicadores. Títulos com menos de cinco vagas são marcados como amostra pequena, mas continuam consultáveis. O ranking de 30 títulos da Fase 1 não limita o universo: as coortes abrangem todos os títulos. Não há cargos canônicos nem descrição sintética.
+
+As flags `sk_*` representam menção encontrada no campo Skills pelo notebook `scp_03`, não exigência. A flag IA segue o vocabulário independente da aba `IA` e só sustenta menção. O notebook comparativo costuma somar flags e dividir pelo total da área; aqui a prevalência divide por linhas com flag binária válida no recorte e divulga essa cobertura. Sem a informação de elegibilidade do texto original no Gold, a base válida da flag é o denominador auditável. As diferenças metodológicas entre edições impedem homologação temporal.
+
+## Produto e desempenho
+
+As 37.375 coortes representam as combinações **observadas** de área, nível, título e IA, com contagens esparsas por competência. Não se geram todas as combinações possíveis nem se distribuem os CSVs no navegador. O produto v2 mede 6.365.907 bytes (968.372 bytes em gzip) contra cerca de 0,3 MB da Fase 1; geração local ~8,4 s e pico ~82 MB. A leitura e parse em Python mediram ~1,6 s; em Node, o parse do produto completo mediu ~279 ms e a primeira consulta de competências de cada estudo 152–204 ms, com recorte de área e senioridade em 3–4 ms. O navegador requisita uma pesquisa por vez; o provedor mantém uma promessa por pesquisa e descarta falhas do cache. O cache atual vale durante a página aberta e é indexado pela pesquisa: como a versão do produto local é imutável durante a sessão, basta recarregar a página após regenerar os arquivos. Um provedor V4 mutável deverá indexar ou invalidar também por `dataset_version_id`. Consulta sob demanda sobre CSV exigiria fonte disponível no servidor; pré-calcular todo cruzamento e título × 134 flags ampliaria o produto. A solução local preserva recálculo exato de filtros sem migrar armazenamento. Tempo real de carregamento e fluidez visual em navegador ainda exigem medição com servidor habilitado.
+
+## Limites
+
+A planilha de critérios de julho disponível no acervo não foi comparada byte a byte com `criterios-2026.xlsx`. O rótulo e a classificação de julho usam a correspondência integral das 134 colunas, com essa ressalva no catálogo. Salários 2026, inglês exigido, setor, comparação temporal e grafo seguem fora do escopo. O servidor de demonstração reconhece CDL por rota; autenticação de produção continua pendente da integração V4.

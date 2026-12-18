@@ -867,6 +867,53 @@ function historicalContext(context,catalogue) {
     '<p class="data-note">Fonte: '+safe(context.source)+' · SHA-256 '+safe(context.sha256)+' · Método '+safe(context.methodology_version)+'. Sem comparação automática entre pesquisas.</p>';
 }
 
+function historicalSkillTable(label,rows) {
+  return table(label,['Competência','Menções','Prevalência','Base válida'],rows.slice(0,15).map(row=>[
+    safe(row.skill.name),fmt(row.numerator),row.value===null?'Indisponível':pct(row.value),fmt(row.denominator)]));
+}
+
+function historicalSelect(label,key,options,value) {
+  return '<label>'+safe(label)+'<select data-historical-filter="'+key+'" aria-label="'+safe(label)+'">'+
+    options.map(([id,name])=>'<option value="'+safe(id)+'" '+(id===value?'selected':'')+'>'+safe(name)+'</option>').join('')+'</select></label>';
+}
+
+function historicalAnalytics(context,areas,query,catalog,skills,ai,profiles,profile) {
+  const selected={area_id:query.get('area_id')||'',seniority:query.get('seniority')||'',
+    title:query.get('title')||'',category:query.get('category')||'',ai:query.get('ai')||''};
+  const categories=[...new Set(catalog.map(row=>row.category).filter(Boolean))].sort();
+  const filters='<section class="study-filters" aria-label="Filtros analíticos"><h2>Filtros de competências e perfis</h2><div class="publication-controls">'+
+    historicalSelect('Área','area_id',[['','Todas'],...areas.filter(row=>row.dimensions.area_id).map(row=>[row.dimensions.area_id,row.dimensions.area])],selected.area_id)+
+    historicalSelect('Senioridade','seniority',[['','Todas'],...historicalLevels.map(level=>[level,level])],selected.seniority)+
+    '<label>Título observado<input data-historical-filter="title" list="historical-title-options" value="'+safe(selected.title)+'" placeholder="Digite o título exato" aria-label="Título observado"></label>'+
+    '<datalist id="historical-title-options">'+profiles.slice(0,100).map(row=>'<option value="'+safe(row.title)+'"></option>').join('')+'</datalist>'+
+    historicalSelect('Categoria','category',[['','Todas'],...categories.map(category=>[category,category])],selected.category)+
+    historicalSelect('Flag IA','ai',[['','Todas'],['1','IA = 1'],['0','IA = 0']],selected.ai)+'</div></section>';
+  const hard=skills.skills.filter(row=>row.skill.kind==='hard skill');
+  const soft=skills.skills.filter(row=>row.skill.kind==='soft skill');
+  const unclassified=skills.skills.filter(row=>!row.skill.kind);
+  const skillNote='Prevalência = vagas com flag 1 / vagas com flag binária válida no recorte. Flags medem menção; múltiplas competências podem ocorrer na mesma vaga.';
+  const profileRows=profiles.slice(0,30).map(row=>['<a href="'+historicalHref(context.id)+'&area_id='+encodeURIComponent(row.area_id||'')+
+    '&title='+encodeURIComponent(row.title)+'">'+safe(row.title)+'</a>',fmt(row.count),row.support==='low'?'Amostra pequena':'Suporte ≥ 5']);
+  const profileDetail=profile?'<h3>'+safe(profile.title)+'</h3><p>'+fmt(profile.population)+' vagas · '+
+    (profile.support==='low'?'Amostra pequena: ranking apenas descritivo.':'Título observado, sem equivalência com cargo canônico.')+'</p>'+
+    table('Área do título',['Área','Vagas'],profile.areas.map(([area,count])=>[safe(area),fmt(count)]))+
+    table('Senioridade do título',['Senioridade','Vagas'],profile.seniority.map(([level,count])=>[safe(level),fmt(count)]))+
+    historicalSkillTable('Hard skills do título',profile.hard)+historicalSkillTable('Soft skills do título',profile.soft)+
+    '<p>Menções à IA: '+fmt(profile.ai.numerator)+' / '+fmt(profile.ai.denominator)+' vagas com flag válida. Cobertura: área '+
+    pct(profile.coverage.area*100)+', senioridade '+pct(profile.coverage.seniority*100)+', IA '+pct((profile.ai.coverage||0)*100)+'.</p>':'';
+  return filters+
+    (skills.population===0?'<p class="data-note" role="status">Nenhuma vaga corresponde aos filtros selecionados.</p>':'')+
+    historicalPanel('hard','Ranking de hard skills',historicalSkillTable('Hard skills',hard),skillNote)+
+    historicalPanel('soft','Ranking de soft skills',historicalSkillTable('Soft skills',soft),skillNote)+
+    historicalPanel('competencias-outros','Demais competências',historicalSkillTable('Sem classificação hard/soft',unclassified),
+      'Formação, idiomas e termos sem classificação hard/soft permanecem explícitos no catálogo.')+
+    historicalPanel('ia','Menções à IA',metrics([['Vagas com IA',fmt(ai.numerator)],['Prevalência',ai.value===null?'Indisponível':pct(ai.value)]])+
+      '<p>'+fmt(ai.numerator)+' / '+fmt(ai.denominator)+' flags válidas · cobertura '+pct((ai.coverage||0)*100)+'</p>',
+      'Flag IA da Gold histórica; não indica uso efetivo nem exigência.')+
+    historicalPanel('perfis','Perfis por título observado',table('Títulos observados',['Título','Vagas','Suporte'],profileRows)+profileDetail,
+      'Tabela: 30 títulos mais frequentes; busca por título exato no CSV. Suporte mínimo para interpretação: 5 vagas; títulos menores continuam consultáveis.');
+}
+
 async function renderHistoricalRoute(path,query) {
   const request=++historicalRequest;
   const navigation=document.querySelector('#modes');
@@ -893,6 +940,16 @@ async function renderHistoricalRoute(path,query) {
     const coverage=overview.coverage;
     const areaRows=areas.filter(row=>row.dimensions.area_id);
     const title=areaId?detail.area.dimensions.area:'Estudo de Carreiras em Tecnologia';
+    const filter={area_id:areaId||query.get('area_id')||undefined,seniority:query.get('seniority')||undefined,
+      title:query.get('title')||undefined,category:query.get('category')||undefined,ai:query.get('ai')||undefined};
+    const profileFilter={...filter};delete profileFilter.title;delete profileFilter.category;
+    const [catalog,skills,ai,profiles,profile]=await Promise.all([
+      historicalAccess.getSkillCatalog(id),
+      historicalAccess.getCompetencies(id,filter),historicalAccess.getAiIndicator(id,filter),
+      historicalAccess.getObservedProfiles(id,profileFilter),
+      filter.title?historicalAccess.getObservedProfile(id,filter.title,filter.area_id,filter):Promise.resolve(null)]);
+    if(request!==historicalRequest)return;
+    const analytics=historicalAnalytics(context,areaRows,query,catalog,skills,ai,profiles,profile);
     const intro=pageIntro('PESQUISA HISTÓRICA · '+safe(context.name),safe(title));
     const body=areaId?
       '<nav class="breadcrumb" aria-label="Caminho da página"><a href="'+historicalHref(id)+'">Pesquisas históricas</a> / <span aria-current="page">'+safe(title)+'</span></nav>'+
@@ -901,7 +958,7 @@ async function renderHistoricalRoute(path,query) {
       historicalPanel('senioridade','Senioridade por área',historicalSeniority(detail.seniority,detail.area.numerator),'Denominador: vagas da área; não informado permanece na base.')+
       historicalPanel('cargos','Títulos observados',table('Títulos de cargos observados',['Título original','Vagas'],detail.titles.slice(0,20).map(row=>[safe(row.dimensions.title),fmt(row.value)])),
         'Frequência literal de Cargo no scp_03.csv; não é catálogo de cargos canônicos.')+
-      ['Competências','Remuneração','Inglês','IA','Setores','Knowledge Graph'].map((label,i)=>historicalPanel('indisponivel-'+i,label,historicalUnavailable())).join(''):
+      analytics+['Remuneração','Inglês','Setores','Knowledge Graph'].map((label,i)=>historicalPanel('indisponivel-'+i,label,historicalUnavailable())).join(''):
       historicalPanel('indicadores','Indicadores da pesquisa',metrics([['População analítica',fmt(population.value)],['Áreas identificadas',String(areaRows.length)]])+
         '<p class="data-note">'+fmt(population.numerator)+' linhas do scp_03.csv · SHA-256 '+safe(context.sha256)+'</p>')+
       historicalPanel('areas','Áreas de atuação',historicalTreemap(areaRows,id)+
@@ -910,7 +967,7 @@ async function renderHistoricalRoute(path,query) {
       historicalPanel('senioridade','Distribuição por senioridade',historicalSeniority(seniorityRows,context.population),'Inclui a categoria Não informado.')+
       historicalPanel('senioridade-area','Senioridade por área',historicalSeniorityByArea(areaSeniority,areas),'Cada barra usa como denominador as vagas da área e inclui Não informado.')+
       historicalPanel('cobertura','Cobertura dos campos',table('Cobertura',['Campo','Vagas com valor','Cobertura'],coverage.map(row=>[safe(({area:'Área',title:'Título',seniority:'Senioridade',role_type:'Tipo de cargo',state:'UF'})[row.dimensions.field]),fmt(row.numerator),pct(row.value)])))+
-      ['Competências','Remuneração','Inglês','IA','Setores','Knowledge Graph'].map((label,i)=>historicalPanel('indisponivel-'+i,label,historicalUnavailable())).join('');
+      analytics+['Remuneração','Inglês','Setores','Knowledge Graph'].map((label,i)=>historicalPanel('indisponivel-'+i,label,historicalUnavailable())).join('');
     main.innerHTML=intro+'<div class="wrap body integrated">'+shell+body+'</div>';
   } catch(error) {
     if(request!==historicalRequest)return;
@@ -1054,6 +1111,18 @@ async function selectRound(round,version) {
 document.addEventListener('change',async event=>{
   const el=event.target;
   if(el.dataset.historicalResearch!==undefined){location.hash=historicalHref(el.value);return;}
+  if(el.dataset.historicalFilter!==undefined){
+    const [path,raw='']=location.hash.slice(1).split('?');
+    const params=new URLSearchParams(raw);
+    if(el.dataset.historicalFilter==='profile'){
+      if(el.value){const [area,title]=JSON.parse(el.value);params.set('area_id',area);params.set('title',title);}
+      else params.delete('title');
+    }else if(el.value)params.set(el.dataset.historicalFilter,el.value);
+    else params.delete(el.dataset.historicalFilter);
+    if(el.dataset.historicalFilter==='area_id')params.delete('title');
+    location.hash='#'+(el.dataset.historicalFilter==='area_id'?'/historico':path)+'?'+params.toString();
+    return;
+  }
   if(el.dataset.publicationChoice&&catalog){
     const nextRound=el.value;
     const nextVersion=catalog.history.find(item=>item.round===nextRound)?.version||catalog.rounds.find(item=>item.id===nextRound).versions[0];

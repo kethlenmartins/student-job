@@ -3,7 +3,7 @@ const path=require('node:path');
 const {chromium}=require('playwright');
 
 const origin=process.env.P02_URL||'http://127.0.0.1:3102/';
-const shots=process.env.PHASE1_SCREENSHOTS;
+const shots=process.env.PHASE2_SCREENSHOTS||process.env.PHASE1_SCREENSHOTS;
 
 (async()=>{
   const browser=await chromium.launch();
@@ -28,13 +28,18 @@ const shots=process.env.PHASE1_SCREENSHOTS;
         assert.equal(await page.locator('#senioridade table tbody tr').count(),4);
         assert.equal(await page.locator('#senioridade-area .stackrow').count(),7);
         assert.equal(await page.locator('main').getByText('Fixture sintética').count(),0);
+        assert.ok(await page.locator('#hard table tbody tr').count()>0);
+        assert.ok(await page.locator('#soft table tbody tr').count()>0);
+        assert.match(await page.locator('#ia').innerText(),/Menções à IA/);
+        assert.ok(await page.locator('#perfis table tbody tr').count()>0);
         assert.match(await page.locator('#indisponivel-0').innerText(),/Indicador indisponível/);
         if(label==='mobile')assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=390),'mobile overflow '+id);
         if(shots)await page.screenshot({path:path.join(shots,id+'-'+label+'.png'),fullPage:true});
         await page.locator('#areas .tree a').first().click();
         await page.locator('#cargos table tbody tr').first().waitFor();
         assert.ok((await page.locator('#cargos table tbody tr').count())>0);
-        assert.equal(await page.locator('#indisponivel-5').getByText('Indicador indisponível').count(),1);
+        assert.ok(await page.locator('#hard table tbody tr').count()>0);
+        assert.equal(await page.locator('#indisponivel-3').getByText('Indicador indisponível').count(),1);
       }
       await page.close();
     }
