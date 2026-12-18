@@ -1,0 +1,77 @@
+name: CDL historical CI
+
+on:
+  push:
+    branches:
+      - feat/cdl-real-data-integration
+      - feat/cdl-beta-deployment
+    paths:
+      - .github/workflows/cdl-historical-ci.yml
+      - versao4/agents/python/**
+      - versao4/design/prototype/**
+      - versao4/apps/**
+      - versao4/packages/**
+      - versao4/package.json
+      - versao4/pnpm-lock.yaml
+  pull_request:
+    paths:
+      - .github/workflows/cdl-historical-ci.yml
+      - versao4/agents/python/**
+      - versao4/design/prototype/**
+      - versao4/apps/**
+      - versao4/packages/**
+      - versao4/package.json
+      - versao4/pnpm-lock.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  historical:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      P02_ARTIFACTS: ${{ runner.temp }}/cdl-playwright
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: versao4/design/prototype/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.17.1
+      - name: Install dependencies
+        run: |
+          npm ci --prefix versao4/design/prototype
+          cd versao4
+          pnpm install --frozen-lockfile
+      - name: Python tests
+        run: PYTHONPATH=versao4/agents/python python3 -m unittest discover -s versao4/agents/python/tests
+      - name: JavaScript tests and prototype build
+        working-directory: versao4/design/prototype
+        run: |
+          npm test
+          npm run build
+      - name: Type checks
+        working-directory: versao4
+        run: pnpm check
+      - name: Install Chromium and system dependencies
+        working-directory: versao4/design/prototype
+        run: npx playwright install --with-deps chromium
+      - name: Historical desktop/mobile and full browser regression
+        working-directory: versao4/design/prototype
+        run: npm run test:browser
+      - name: Upload Playwright logs, screenshots and traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cdl-playwright-${{ github.run_id }}
+          path: ${{ env.P02_ARTIFACTS }}
+          if-no-files-found: warn
+          retention-days: 14

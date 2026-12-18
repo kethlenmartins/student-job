@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const {chromium}=require('playwright');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 
 const origin=process.env.P02_URL||'http://127.0.0.1:3102/';
 const shots=process.env.PHASE2_SCREENSHOTS||process.env.PHASE1_SCREENSHOTS;
