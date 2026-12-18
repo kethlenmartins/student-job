@@ -20,6 +20,7 @@ export function viewerNavigation() {
 export function cdlNavigation(active) {
   const current=key=>active===key?' aria-current="page"':'';
   return '<a href="'+base+'/#/prototipo"'+current('study')+'>Estudo</a>'+
+    '<a href="'+base+'/#/historico"'+current('historical')+'>Pesquisas históricas</a>'+
     '<a href="'+base+'/experimentos/#/p08"'+current('history')+'>Comparação histórica</a>'+
     '<a href="'+base+'/#/publicacoes"'+current('publication')+'>Publicações</a>';
 }

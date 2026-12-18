@@ -31,7 +31,7 @@ try{
     if(Date.now()>timeout||server.exitCode!==null)throw new Error('O servidor de teste não abriu em '+url);
     await delay(100);
   }
-  for(const file of ['tests/acesso-cdl.cjs','tests/check-iteracao-2.cjs','tests/historico-integrado.cjs',
+  for(const file of ['tests/acesso-cdl.cjs','tests/check-iteracao-2.cjs','tests/historico-integrado.cjs','tests/historical.cjs',
     'experimentos/tests/browser.cjs','tests/grafo.cjs','tests/revisao.cjs','tests/publicacao.cjs'])await run(file);
 }finally{
   if(server.exitCode===null)server.kill();

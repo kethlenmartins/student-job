@@ -14,8 +14,9 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 PUBLIC_PREFIXES = ('/fonts/', '/vendor/', '/grafo/')
-PUBLIC_FILES = {'/index.html', '/app.js', '/style.css', '/tokens-v4.css', '/fixtures.js', '/publicacao.js', '/GOVERNANCA.md'}
+PUBLIC_FILES = {'/index.html', '/app.js', '/historical-access.js', '/style.css', '/tokens-v4.css', '/fixtures.js', '/publicacao.js', '/GOVERNANCA.md'}
 VERSIONS = json.loads(subprocess.check_output(['node', str(ROOT / 'prototipo/snapshots.mjs')]))
+HISTORICAL = json.loads((ROOT / 'prototipo/historical-products.json').read_text())
 INITIAL = {
     'history': [
         {'id': 'publicacao-arquivo', 'round': 'legado-2025', 'version': 'v3-arquivo', 'approval': 'Arquivo legado'},
@@ -214,6 +215,16 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.response({'error': 'A publicação vigente não recebe seletores de rodada ou versão.'}, 400)
             with LOCK:
                 return self.response(active_payload())
+        if path == '/api/cdl/historical/researches':
+            if not cdl:
+                return self.response({'error': 'Acesso reservado ao CDL.'}, 403)
+            return self.response({'data': [item['context'] for item in HISTORICAL['studies'].values()]})
+        if path == '/api/cdl/historical/study':
+            if not cdl:
+                return self.response({'error': 'Acesso reservado ao CDL.'}, 403)
+            research_id = parse_qs(url.query).get('research_id', [''])[0]
+            study = HISTORICAL['studies'].get(research_id)
+            return self.response({'data': study} if study else {'error': 'Pesquisa inexistente.'}, 200 if study else 404)
         if path.startswith('/api/cdl/'):
             if not cdl:
                 return self.response({'error': 'Acesso reservado ao CDL.'}, 403)
@@ -264,6 +275,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.response({'error': 'Rota inexistente.'}, 404)
         if path.startswith('/api/'):
             return self.response({'error': 'Rota inexistente.'}, 404)
+        if path == '/.local' or path.startswith('/.local/'):
+            return self.response({'error': 'Arquivo privado.'}, 403)
         is_studio = path == '/experimentos' or path.startswith('/experimentos/')
         if is_studio and not cdl:
             if path in ('/experimentos', '/experimentos/', '/experimentos/index.html'):

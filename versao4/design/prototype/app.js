@@ -2,6 +2,7 @@ import {titulos, amostraSalarial} from './fixtures.js';
 import {publicationApi, cdlNavigation, viewerNavigation, enableChartTooltips, base} from './publicacao.js';
 import {createKnowledgeGraph} from './grafo/knowledge-graph.js';
 import {areaGraph} from './grafo/data.js';
+import {createHistoricalAccess, localHistoricalProvider} from './historical-access.js';
 
 enableChartTooltips();
 
@@ -15,6 +16,7 @@ const preview=session.role==='CDL'&&previewQuery.get('preview')==='1';
 if(!preview&&location.search)history.replaceState(null,'',location.pathname+location.hash);
 let catalog=session.role==='CDL'&&!preview?await publicationApi('cdl/catalog'):null;
 const historicalUI=catalog?await import('./experimentos/integrated-history.js'):null;
+const historicalAccess=catalog?createHistoricalAccess(localHistoricalProvider):null;
 if(historicalUI){
   for(const href of ['./experimentos/historical.css','./experimentos/review/review.css']){
     const stylesheet=document.createElement('link');
@@ -46,6 +48,7 @@ let route;
 const hiddenCDLSeniorAreas=new Set();
 const viewerSeniorAreas = new Set(areas.map(a=>a.id));
 const graphControllers = new Map(), graphPending = new Map(), graphIntent = new Map();
+let historicalRequest=0;
 const dataNote = text => '<p class="data-note">'+text+'</p>';
 const empty = (title, detail) => '<div class="empty"><strong>'+title+'</strong><p>'+detail+'</p></div>';
 const heading = (name, description='') => '<h2>'+name+'</h2>'+(description?'<p class="muted">'+description+'</p>':'');
@@ -812,6 +815,109 @@ dialog.addEventListener('close',()=>{
   attachGraphs();
 });
 
+// CDL historical study: it reuses the P02 shell, treemap geometry, chart classes
+// and typography while keeping the Viewer publication and fixtures isolated.
+const historicalLevels=['Júnior','Pleno/Sênior','Liderança','Não informado','Categoria desconhecida'];
+const historicalColors=['var(--chart-3)','var(--chart-2)','var(--chart-5)','var(--sj-gray-400)','var(--chart-4)'];
+const historicalPanel=(id,title,body,caption='')=>'<section class="panel section analytical" id="'+id+'" aria-labelledby="'+id+'-title"><h2 id="'+id+'-title">'+title+'</h2>'+
+  (caption?'<p class="muted">'+caption+'</p>':'')+body+'</section>';
+const historicalHref=(id,areaId='')=>'#/historico'+(areaId?'/area/'+encodeURIComponent(areaId):'')+'?research_id='+encodeURIComponent(id);
+const historicalUnavailable=()=>empty('Indicador indisponível nesta pesquisa','Esta visualização ainda não tem dados históricos validados para este recorte.');
+
+function historicalTreemap(rows,researchId) {
+  const tiles=rows.filter(row=>row.dimensions.area_id&&row.value>0);
+  return '<div class="tree" aria-label="Treemap de áreas da pesquisa '+safe(researchId)+'">'+
+    treemapTiles(tiles,row=>row.value,(row,x,y,w,h)=>'<a href="'+historicalHref(researchId,row.dimensions.area_id)+'" '+
+      (w<24||h<14?'class="compact-tile" ':'')+'title="'+safe(row.dimensions.area)+' · '+pct(row.value)+' · '+fmt(row.numerator)+' vagas de '+fmt(row.denominator)+'" '+
+      'style="left:'+x+'%;top:'+y+'%;width:'+w+'%;height:'+h+'%;--bar:'+colors[tiles.indexOf(row)%colors.length]+'">'+
+      '<b>'+pct(row.value)+'</b><span>'+safe(row.dimensions.area)+'</span></a>')+'</div>';
+}
+
+function historicalSeniority(rows,denominator) {
+  const levels=historicalLevels.filter(level=>rows.some(row=>row.dimensions.seniority===level));
+  const cells=levels.map(level=>rows.find(row=>row.dimensions.seniority===level));
+  const legend='<div class="legend">'+levels.map(level=>'<span><i style="--bar:'+historicalColors[historicalLevels.indexOf(level)]+'"></i>'+level+'</span>').join('')+'</div>';
+  const bars='<div class="stackrow"><strong>'+fmt(denominator)+' vagas</strong><div class="stack" role="img" aria-label="'+
+    cells.map((row,i)=>levels[i]+' '+fmt(row.value)).join(', ')+'">'+cells.map((row,i)=>{
+      const share=denominator?row.value/denominator*100:0;
+      return '<span title="'+levels[i]+': '+fmt(row.value)+' de '+fmt(denominator)+'" style="flex:0 0 '+share+'%;background:'+historicalColors[historicalLevels.indexOf(levels[i])]+'">'+(share>=8?pct(share):'')+'</span>';
+    }).join('')+'</div></div>';
+  const body=table('Senioridade por vaga',['Nível','Vagas','Participação'],cells.map((row,i)=>[levels[i],fmt(row.value),pct(denominator?row.value/denominator*100:0)]));
+  return legend+bars+body;
+}
+
+function historicalSeniorityByArea(rows,areas) {
+  const levels=historicalLevels.filter(level=>rows.some(row=>row.dimensions.seniority===level));
+  return '<div class="legend">'+levels.map(level=>'<span><i style="--bar:'+historicalColors[historicalLevels.indexOf(level)]+'"></i>'+level+'</span>').join('')+'</div>'+
+    areas.filter(area=>area.dimensions.area_id).map(area=>{
+      const group=levels.map(level=>rows.find(row=>row.dimensions.area_id===area.dimensions.area_id&&row.dimensions.seniority===level));
+      return '<div class="stackrow"><strong>'+safe(area.dimensions.area)+'</strong><div class="stack" role="img" aria-label="'+
+        group.map((row,i)=>levels[i]+' '+fmt(row?.value||0)).join(', ')+'">'+group.map((row,i)=>{
+          const share=area.numerator?row.value/area.numerator*100:0;
+          return '<span title="'+levels[i]+': '+fmt(row.value)+' de '+fmt(area.numerator)+'" style="flex:0 0 '+share+'%;background:'+historicalColors[historicalLevels.indexOf(levels[i])]+'">'+(share>=8?pct(share):'')+'</span>';
+        }).join('')+'</div></div>';
+    }).join('');
+}
+
+function historicalContext(context,catalogue) {
+  return '<section class="study-filters" aria-label="Selecionar pesquisa histórica"><h2>Pesquisa histórica</h2><div class="publication-controls single-line"><label>Pesquisa'+
+    '<select data-historical-research aria-label="Pesquisa histórica">'+catalogue.map(item=>'<option value="'+item.id+'" '+(item.id===context.id?'selected':'')+'>'+safe(item.name)+'</option>').join('')+'</select></label></div></section>'+
+    '<div class="research-meta"><div><strong>Período</strong><span>'+safe(context.period)+'</span></div><div><strong>Snapshot</strong><span>'+safe(context.snapshot)+'</span></div>'+
+    '<div><strong>Estado</strong><span>Gold histórica · não publicada</span></div><div><strong>Vagas</strong><span>'+fmt(context.population)+'</span></div></div>'+
+    '<p class="data-note">Fonte: '+safe(context.source)+' · SHA-256 '+safe(context.sha256)+' · Método '+safe(context.methodology_version)+'. Sem comparação automática entre pesquisas.</p>';
+}
+
+async function renderHistoricalRoute(path,query) {
+  const request=++historicalRequest;
+  const navigation=document.querySelector('#modes');
+  navigation.hidden=false;
+  navigation.innerHTML=cdlNavigation('historical');
+  document.querySelector('.brand').href=historicalHref(query.get('research_id')||'2025');
+  main.innerHTML=pageIntro('CDL · DADOS HISTÓRICOS','Pesquisas históricas')+'<div class="wrap body" role="status">Carregando pesquisa histórica…</div>';
+  try {
+    const catalogue=await historicalAccess.listResearches();
+    const id=query.get('research_id')||catalogue[0]?.id;
+    if(!catalogue.some(item=>item.id===id))throw new Error('Pesquisa histórica inexistente.');
+    const areaId=path.match(/^\/historico\/area\/([a-z]+)$/)?.[1];
+    if(path!=='/historico'&&!areaId)throw new Error('Endereço histórico indisponível.');
+    const [overview,areas,seniorityRows,areaSeniority,detail]=await Promise.all([
+      historicalAccess.getStudyOverview(id),historicalAccess.getAreaDistribution(id),
+      historicalAccess.getSeniorityDistribution(id),historicalAccess.getSeniorityByArea(id),
+      areaId?historicalAccess.getAreaDetail(id,areaId):Promise.resolve(null),
+    ]);
+    if(request!==historicalRequest)return;
+    if(areaId&&!detail)throw new Error('Área não encontrada nesta pesquisa.');
+    const context=overview.context;
+    const shell=historicalContext(context,catalogue);
+    const population=overview.population;
+    const coverage=overview.coverage;
+    const areaRows=areas.filter(row=>row.dimensions.area_id);
+    const title=areaId?detail.area.dimensions.area:'Estudo de Carreiras em Tecnologia';
+    const intro=pageIntro('PESQUISA HISTÓRICA · '+safe(context.name),safe(title));
+    const body=areaId?
+      '<nav class="breadcrumb" aria-label="Caminho da página"><a href="'+historicalHref(id)+'">Pesquisas históricas</a> / <span aria-current="page">'+safe(title)+'</span></nav>'+
+      historicalPanel('indicadores','Indicadores da área',metrics([['Vagas na área',fmt(detail.area.numerator)],['Participação na pesquisa',pct(detail.area.value)]])+
+        '<p class="data-note">'+fmt(detail.area.numerator)+' / '+fmt(detail.area.denominator)+' vagas · scp_03.csv</p>')+
+      historicalPanel('senioridade','Senioridade por área',historicalSeniority(detail.seniority,detail.area.numerator),'Denominador: vagas da área; não informado permanece na base.')+
+      historicalPanel('cargos','Títulos observados',table('Títulos de cargos observados',['Título original','Vagas'],detail.titles.slice(0,20).map(row=>[safe(row.dimensions.title),fmt(row.value)])),
+        'Frequência literal de Cargo no scp_03.csv; não é catálogo de cargos canônicos.')+
+      ['Competências','Remuneração','Inglês','IA','Setores','Knowledge Graph'].map((label,i)=>historicalPanel('indisponivel-'+i,label,historicalUnavailable())).join(''):
+      historicalPanel('indicadores','Indicadores da pesquisa',metrics([['População analítica',fmt(population.value)],['Áreas identificadas',String(areaRows.length)]])+
+        '<p class="data-note">'+fmt(population.numerator)+' linhas do scp_03.csv · SHA-256 '+safe(context.sha256)+'</p>')+
+      historicalPanel('areas','Áreas de atuação',historicalTreemap(areaRows,id)+
+        table('Distribuição por área',['Área','Vagas','Participação'],areas.map(row=>[safe(row.dimensions.area),fmt(row.numerator),pct(row.value)])),
+        'Participação = vagas da área / '+fmt(context.population)+' vagas da pesquisa.')+
+      historicalPanel('senioridade','Distribuição por senioridade',historicalSeniority(seniorityRows,context.population),'Inclui a categoria Não informado.')+
+      historicalPanel('senioridade-area','Senioridade por área',historicalSeniorityByArea(areaSeniority,areas),'Cada barra usa como denominador as vagas da área e inclui Não informado.')+
+      historicalPanel('cobertura','Cobertura dos campos',table('Cobertura',['Campo','Vagas com valor','Cobertura'],coverage.map(row=>[safe(({area:'Área',title:'Título',seniority:'Senioridade',role_type:'Tipo de cargo',state:'UF'})[row.dimensions.field]),fmt(row.numerator),pct(row.value)])))+
+      ['Competências','Remuneração','Inglês','IA','Setores','Knowledge Graph'].map((label,i)=>historicalPanel('indisponivel-'+i,label,historicalUnavailable())).join('');
+    main.innerHTML=intro+'<div class="wrap body integrated">'+shell+body+'</div>';
+  } catch(error) {
+    if(request!==historicalRequest)return;
+    main.innerHTML=pageIntro('CDL · DADOS HISTÓRICOS','Pesquisas históricas')+'<div class="wrap body"><div class="route-error" role="alert"><strong>Não foi possível carregar os dados reais</strong><p>'+safe(error.message)+'</p></div></div>';
+  }
+}
+
 function render(keepFocus=true) {
   const active=document.activeElement;
   const sig=keepFocus&&active?.dataset?Object.entries(active.dataset).filter(([k])=>k!=='value'):null;
@@ -824,6 +930,12 @@ function render(keepFocus=true) {
     const safeHash='#'+path+(query?'?'+query:'');
     if(location.hash&&location.hash!==safeHash)history.replaceState(null,'',safeHash);
   }
+  if(catalog&&/^\/historico(?:\/|$)/.test(path)) {
+    route={mode:'historico',page:'',id:'',value:'',query:new URLSearchParams(query)};
+    void renderHistoricalRoute(path,route.query);
+    return;
+  }
+  historicalRequest++;
   const [mode,page,id,value]=path.split('/').filter(Boolean);
   route={mode:Object.hasOwn(modes,mode)?mode:'prototipo',page,id,value,query:new URLSearchParams(query)};
   const a=areas.find(a=>a.id===id), r=a&&titulos[a.id].find(r=>r.id===value);
@@ -873,6 +985,7 @@ function render(keepFocus=true) {
 }
 
 function showRouteContext() {
+  if(route.mode==='historico')return;
   const id=route.query.get('sec')||legacySections[Number(route.value)]||'';
   const destination=route.query.has('sec')||route.value&&route.value!=='0'?document.getElementById(id):null;
   if(destination) {
@@ -940,6 +1053,7 @@ async function selectRound(round,version) {
 
 document.addEventListener('change',async event=>{
   const el=event.target;
+  if(el.dataset.historicalResearch!==undefined){location.hash=historicalHref(el.value);return;}
   if(el.dataset.publicationChoice&&catalog){
     const nextRound=el.value;
     const nextVersion=catalog.history.find(item=>item.round===nextRound)?.version||catalog.rounds.find(item=>item.id===nextRound).versions[0];
