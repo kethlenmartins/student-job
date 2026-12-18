@@ -11,6 +11,24 @@ PRODUCT = ROOT / "design/prototype/prototipo/historical-products.json"
 
 
 class HistoricalAnalyticsTest(unittest.TestCase):
+    def test_skill_flags_invalid_and_missing_column(self):
+        base = "Cargo,area,tipo,nivel,estado,salario,IA,sk_python,sk_comunicacao\n"
+        rows = ("Dev,Desenvolvimento de Software,Cargo técnico,Nível Júnior,SP,n/f,1,1,0\n"
+                "Dev,Desenvolvimento de Software,Cargo técnico,Nível Júnior,SP,n/f,0,0,1\n"
+                "Dev,Desenvolvimento de Software,Cargo técnico,Nível Júnior,SP,n/f,x,invalid,\n")
+        catalog = [{"id": "r:" + col, "column": col, "kind": kind, "category": None}
+                   for col, kind in (("sk_python", "hard skill"), ("sk_comunicacao", "soft skill"))]
+        args = dict(research_id="r", name="r", period="r", snapshot="s", drive_id="d", source="s", digest="a" * 64)
+        study = summarize(io.BytesIO((base + rows).encode()), skill_catalog=catalog, **args)
+        python = next(row for row in study["metrics"] if row["metric_id"] == "SKILL-02"
+                      and row["dimensions"]["column"] == "sk_python")
+        ai = next(row for row in study["metrics"] if row["metric_id"] == "AI-01")
+        self.assertEqual((python["numerator"], python["denominator"], python["value"]), (1, 2, 50))
+        self.assertEqual((ai["numerator"], ai["denominator"], ai["value"]), (1, 2, 50))
+        self.assertEqual(python["coverage"], 2 / 3)
+        self.assertRaises(ValueError, summarize, io.BytesIO((base + rows).encode()),
+                          skill_catalog=catalog[:1], **args)
+
     def test_missing_values_and_snapshot_scoped_identity(self):
         row = normalized_row({"Cargo": "Engenheira", "area": "Desenvolvimento de Software",
                               "nivel": "n/f", "tipo": "n/e", "estado": "", "sk_python": "1"}, "jul", 1)

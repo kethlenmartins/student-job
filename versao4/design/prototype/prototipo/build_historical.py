@@ -10,6 +10,7 @@ ROOT = PROTOTYPE.parents[2]
 sys.path.insert(0, str(ROOT / "versao4/agents/python"))
 
 from student_job_agent.historical import file_sha256, summarize  # noqa: E402
+from build_skill_catalog import build as build_skill_catalog
 
 
 def build(zip_2025: Path, july: Path, november: Path) -> dict:
@@ -34,18 +35,20 @@ def build(zip_2025: Path, july: Path, november: Path) -> dict:
          "045d1e603c33e5c5967cb5cd216a8a6b30b8e666c44fa2abc50b7dc9c305201e"),
     ]
     studies = {}
+    catalog = build_skill_catalog(zip_2025)["studies"]
     for research_id, name, period, snapshot, drive_id, path, source, expected, expected_hash in sources:
         digest = file_sha256(path)
         if digest != expected_hash:
             raise ValueError(f"{research_id}: SHA-256 mismatch: {digest}")
         with path.open("rb") as stream:
             product = summarize(stream, research_id=research_id, name=name, period=period,
-                                snapshot=snapshot, drive_id=drive_id, source=source, digest=digest)
+                                snapshot=snapshot, drive_id=drive_id, source=source, digest=digest,
+                                skill_catalog=catalog[research_id])
         actual = product["context"]["population"]
         if actual != expected:
             raise ValueError(f"{research_id}: expected {expected} rows, found {actual}")
         studies[research_id] = product
-    return {"schema_version": "1", "studies": studies}
+    return {"schema_version": "2", "studies": studies}
 
 
 def main() -> None:
@@ -59,7 +62,7 @@ def main() -> None:
     args = parser.parse_args()
     product = build(args.zip_2025, args.july, args.november)
     args.output.write_text(json.dumps(product, ensure_ascii=False, separators=(",", ":")) + "\n")
-    args.manifest.write_text(json.dumps({"schema_version": "1", "artifacts": [study["context"] for study in product["studies"].values()]},
+    args.manifest.write_text(json.dumps({"schema_version": "2", "artifacts": [study["context"] for study in product["studies"].values()]},
                                         ensure_ascii=False, indent=2) + "\n")
     for research_id, study in product["studies"].items():
         print(research_id, study["context"]["population"], study["context"]["sha256"])

@@ -56,12 +56,13 @@ def normalized_row(raw: dict[str, str], snapshot_id: str, ordinal: int) -> dict:
 
 def metric(context: dict, metric_id: str, value: int | float | None, unit: str,
            numerator: int | None, denominator: int | None, dimensions: dict | None = None,
-           coverage: float | None = None, availability: str = "available") -> dict:
+           coverage: float | None = None, availability: str = "available",
+           methodology_version: str = VERSION) -> dict:
     return {
         "research_id": context["id"],
         "dataset_version_id": context["dataset_version_id"],
         "metric_id": metric_id,
-        "methodology_version": VERSION,
+        "methodology_version": methodology_version,
         "value": value,
         "unit": unit,
         "numerator": numerator,
@@ -76,11 +77,15 @@ def metric(context: dict, metric_id: str, value: int | float | None, unit: str,
 
 
 def summarize(stream: BinaryIO, *, research_id: str, name: str, period: str,
-              snapshot: str, drive_id: str, source: str, digest: str) -> dict:
+              snapshot: str, drive_id: str, source: str, digest: str,
+              skill_catalog: list[dict] | None = None) -> dict:
     import io
 
     reader = csv.DictReader(io.TextIOWrapper(stream, encoding="utf-8-sig", newline=""))
     columns = reader.fieldnames or []
+    skill_columns = [column for column in columns if column.startswith("sk_")]
+    if skill_catalog is not None and {item["column"] for item in skill_catalog} != set(skill_columns):
+        raise ValueError(f"{research_id}: catalog and Gold skill columns differ")
     missing = REQUIRED - set(columns)
     if missing:
         raise ValueError(f"{research_id}: missing columns {sorted(missing)}")
@@ -91,9 +96,25 @@ def summarize(stream: BinaryIO, *, research_id: str, name: str, period: str,
     coverage: Counter[str] = Counter()
     unknown_areas: Counter[str] = Counter()
     population = 0
+    cohorts: dict[tuple, dict] = {}
     for ordinal, raw in enumerate(reader, 1):
         row = normalized_row(raw, snapshot, ordinal)
         population += 1
+        if skill_catalog is not None:
+            ia = raw.get("IA")
+            if ia not in {"0", "1"}:
+                ia = None
+            key = (row["area_id"], row["seniority"], row["title"], ia)
+            cohort = cohorts.setdefault(key, {"area_id": key[0], "seniority": key[1],
+                                          "title": key[2], "ai": key[3], "count": 0,
+                                          "skills": {}, "invalid": {}})
+            cohort["count"] += 1
+            for column in skill_columns:
+                flag = raw.get(column)
+                if flag == "1":
+                    cohort["skills"][column] = cohort["skills"].get(column, 0) + 1
+                elif flag != "0":
+                    cohort["invalid"][column] = cohort["invalid"].get(column, 0) + 1
         area = row["area"] or "Não informado"
         level = row["seniority"]
         areas[area] += 1
@@ -144,7 +165,36 @@ def summarize(stream: BinaryIO, *, research_id: str, name: str, period: str,
         n = coverage[field]
         records.append(metric(context, "COV-01", round(n / population * 100, 6), "percent", n,
                               population, {"field": field}, n / population))
-    return {"context": context, "metrics": records}
+    result = {"context": context, "metrics": records}
+    if skill_catalog is not None:
+        context["limitations"] = [item for item in context["limitations"] if not item.startswith("Salário, competências")]
+        context["limitations"].append("Flags sk_* medem menção, não exigência; classificação dos critérios de julho não confirmada byte a byte")
+        valid_ai = sum(item["count"] for item in cohorts.values() if item["ai"] is not None)
+        positive_ai = sum(item["count"] for item in cohorts.values() if item["ai"] == "1")
+        records.append(metric(context, "AI-01", round(positive_ai / valid_ai * 100, 6) if valid_ai else None,
+                              "percent", positive_ai, valid_ai, coverage=valid_ai / population,
+                              availability="available" if valid_ai else "unavailable",
+                              methodology_version="historical-scp03-mentions-v1"))
+        for skill in skill_catalog:
+            column = skill["column"]
+            valid = sum(item["count"] - item["invalid"].get(column, 0) for item in cohorts.values())
+            positive = sum(item["skills"].get(column, 0) for item in cohorts.values())
+            dimensions = {"skill_id": skill["id"], "column": column, "kind": skill["kind"],
+                          "category": skill["category"]}
+            records.append(metric(context, "SKILL-01", positive, "count", positive, valid,
+                                  dimensions, valid / population, "available" if valid else "unavailable",
+                                  methodology_version="historical-scp03-mentions-v1"))
+            records.append(metric(context, "SKILL-02", round(positive / valid * 100, 6) if valid else None,
+                                  "percent", positive, valid, dimensions, valid / population,
+                                  "available" if valid else "unavailable",
+                                  methodology_version="historical-scp03-mentions-v1"))
+        result["skill_catalog"] = skill_catalog
+        position = {column: index for index, column in enumerate(skill_columns)}
+        result["cohorts"] = [[item["area_id"], item["seniority"], item["title"], item["ai"], item["count"],
+                              [[position[column], count] for column, count in item["skills"].items()],
+                              [[position[column], count] for column, count in item["invalid"].items()]]
+                             for item in cohorts.values()]
+    return result
 
 
 def file_sha256(path: Path) -> str:
