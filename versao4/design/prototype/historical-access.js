@@ -77,13 +77,18 @@ export function createHistoricalAccess(provider) {
     },
     async getObservedProfiles(id,filter={},minimum=5) {
       const study=await load(id),rows=matching(study,filter),groups=new Map();
+      const population=total(rows),titleCoverage=population?total(rows.filter(row=>row.title))/population:null;
       for(const row of rows)if(row.title){
         const key=row.area_id+'\u0000'+row.title;
         if(!groups.has(key))groups.set(key,{title:row.title,area_id:row.area_id,count:0});
         groups.get(key).count+=row.count;
       }
       return [...groups.values()].sort((a,b)=>b.count-a.count||a.title.localeCompare(b.title,'pt-BR'))
-        .map(group=>({...group,support:group.count>=minimum?'sufficient':'low',population:total(rows)}));
+        .map(group=>({...group,research_id:id,dataset_version_id:study.context.dataset_version_id,
+          methodology_version:'historical-scp03-observed-title-v1',numerator:group.count,denominator:population,
+          population,coverage:titleCoverage,availability:'available',
+          provenance:{sha256:study.context.sha256,file:study.context.filename,snapshot:study.context.snapshot},
+          support:group.count>=minimum?'sufficient':'low'}));
     },
     async getObservedProfile(id,title,areaId,filter={}) {
       const selection={...filter,title,area_id:areaId};
@@ -95,6 +100,9 @@ export function createHistoricalAccess(provider) {
         .map(([area,count])=>[areaNames.get(area)||area,count]);
       const skills=await this.getCompetencies(id,selection);
       return {title,area_id:areaId,population,areas,seniority,
+        research_id:id,dataset_version_id:study.context.dataset_version_id,
+        methodology_version:'historical-scp03-observed-title-v1',numerator:population,denominator:population,
+        availability:'available',provenance:{sha256:study.context.sha256,file:study.context.filename,snapshot:study.context.snapshot},
         hard:skills.skills.filter(row=>row.skill.kind==='hard skill').slice(0,10),
         soft:skills.skills.filter(row=>row.skill.kind==='soft skill').slice(0,10),
         ai:await this.getAiIndicator(id,selection),
