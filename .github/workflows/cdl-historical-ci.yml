@@ -61,6 +61,12 @@ jobs:
       - name: Type checks
         working-directory: versao4
         run: pnpm check
+      - name: Beta package and read-only API tests
+        if: github.ref_name == 'feat/cdl-beta-deployment' || github.head_ref == 'feat/cdl-beta-deployment'
+        working-directory: versao4/design/prototype
+        run: |
+          npm run build:beta
+          npm run test:beta
       - name: Install Chromium and system dependencies
         working-directory: versao4/design/prototype
         run: npx playwright install --with-deps chromium
