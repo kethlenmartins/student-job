@@ -877,7 +877,110 @@ function historicalSelect(label,key,options,value) {
     options.map(([id,name])=>'<option value="'+safe(id)+'" '+(id===value?'selected':'')+'>'+safe(name)+'</option>').join('')+'</select></label>';
 }
 
-function historicalAnalytics(context,areas,query,catalog,skills,ai,profiles,profile) {
+function historicalBars(label,rows,getLabel,getValue) {
+  const max=Math.max(1,...rows.map(getValue).filter(Number.isFinite));
+  return '<ol class="soft-ranking" aria-label="'+safe(label)+'">'+rows.map(row=>{
+    const value=getValue(row);
+    return '<li><span class="soft-name">'+safe(getLabel(row))+'</span><span class="soft-track" aria-hidden="true"><i style="width:'+Math.max(0,value||0)/max*100+'%"></i></span><strong>'+
+      (value===null?'—':pct(value))+'</strong></li>';
+  }).join('')+'</ol>';
+}
+const historicalPct=value=>value===null?'—':pct(value);
+
+function historicalAiModule(data,filter) {
+  const area=[...data.by_area].sort((a,b)=>b.value-a.value);
+  const seniority=[...data.by_seniority].sort((a,b)=>b.population-a.population);
+  const cells=data.by_area_seniority.filter(row=>row.area_id&&row.seniority!=='Categoria desconhecida');
+  const title=data.by_title.filter(row=>row.population>=5&&row.value!==null).slice(0,20);
+  const support=data.by_title.filter(row=>row.population<5).length;
+  const rank=kind=>[...data.associations].filter(row=>row.skill.kind===kind&&row.difference_pp!==null&&
+    (!filter.category||row.skill.category===filter.category)).sort((a,b)=>Math.abs(b.difference_pp)-Math.abs(a.difference_pp)||a.skill.name.localeCompare(b.skill.name,'pt-BR')).slice(0,15);
+  const assocTable=(label,rows)=>table(label,['Competência','Com IA','Sem IA','Diferença (p.p.)','Lift','Qui-quadrado','V de Cramér'],rows.map(row=>[
+    safe(row.skill.name),historicalPct(row.with_ai.value),historicalPct(row.without_ai.value),
+    row.difference_pp===null?'—':(row.difference_pp>0?'+':'')+pct(row.difference_pp),row.lift===null?'—':row.lift.toFixed(2),
+    row.chi_square===null?'n/a':row.chi_square.toFixed(2),row.cramers_v===null?'n/a':row.cramers_v.toFixed(3)]));
+  const heatmap=table('IA por área e senioridade',['Área','Senioridade','IA / base válida','Prevalência'],cells.map(row=>[
+    safe(row.area),safe(row.seniority),fmt(row.numerator)+' / '+fmt(row.denominator),
+    '<span class="history-heat-cell" style="--heat:'+(row.value||0).toFixed(1)+'%">'+(row.value===null?'—':pct(row.value))+'</span>']));
+  return historicalPanel('ia','Inteligência artificial · menções',
+    metrics([['Vagas com IA',fmt(data.overall.numerator)],['Prevalência',data.overall.value===null?'Indisponível':pct(data.overall.value)]])+
+    '<p>'+fmt(data.overall.numerator)+' / '+fmt(data.overall.denominator)+' flags válidas · cobertura '+pct((data.overall.coverage||0)*100)+'</p>'+
+    (data.selected_ai!==null?'<p class="data-note">O filtro IA='+safe(data.selected_ai)+' seleciona vagas para os demais indicadores. A prevalência de IA abaixo usa a população anterior a esse filtro.</p>':''),
+    'Flag IA criada pelo vocabulário histórico. Menção não é uso efetivo, exigência nem causa de outras competências.')+
+    historicalPanel('ia-area','IA por área',historicalBars('Prevalência de IA por área',area,row=>row.area,row=>row.value)+
+      table('IA por área',['Área','IA=1','Base válida','P(IA | área)','P(área | IA)'],area.map(row=>[
+        safe(row.area),fmt(row.numerator),fmt(row.denominator),historicalPct(row.value),row.share_of_ai===null?'—':pct(row.share_of_ai)])),
+      'P(IA | área) usa vagas da área com flag válida. P(área | IA) usa todas as vagas com IA=1 no recorte.')+
+    historicalPanel('ia-senioridade','IA por senioridade',historicalBars('IA por senioridade',seniority,row=>row.seniority,row=>row.value)+
+      table('IA por senioridade',['Senioridade','IA=1','Base válida','Prevalência'],seniority.map(row=>[
+        safe(row.seniority),fmt(row.numerator),fmt(row.denominator),historicalPct(row.value)])))+
+    historicalPanel('ia-cruzamento','IA × área × senioridade',heatmap,'Cada célula usa a base válida da própria área e senioridade.')+
+    historicalPanel('ia-titulos','Títulos observados com IA',table('Prevalência de IA por título',['Título','Área','IA=1','Base válida','Prevalência'],title.map(row=>[
+      safe(row.title),safe(row.area),fmt(row.numerator),fmt(row.denominator),historicalPct(row.value)])),
+      'Ranking por prevalência entre títulos com pelo menos 5 vagas. '+fmt(support)+' títulos com suporte menor continuam no catálogo de perfis.')+
+    historicalPanel('ia-associacoes','Competências em vagas com e sem IA',assocTable('Hard skills e IA',rank('hard skill'))+
+      assocTable('Soft skills e IA',rank('soft skill')),
+      'Diferença = P(skill | IA=1) − P(skill | IA=0). Lift = razão das prevalências. V de Cramér usa qui-quadrado de Pearson 2×2 só quando as quatro frequências esperadas são ≥ 5. Associação não implica causalidade.');
+}
+
+function historicalLanguageModule(data) {
+  const english=data.languages.find(row=>row.skill.column==='sk_ingles');
+  const titles=data.english.by_title.filter(row=>row.population>=5).sort((a,b)=>b.value-a.value).slice(0,20);
+  return historicalPanel('idiomas','Menções a idiomas',
+    metrics([['Menções ao inglês',fmt(english?.numerator||0)],['Prevalência do inglês',english?.value===null?'Indisponível':pct(english?.value||0)]])+
+    table('Idiomas presentes no catálogo',['Idioma','Menções','Base válida','Prevalência'],data.languages.map(row=>[
+      safe(row.skill.name),fmt(row.numerator),fmt(row.denominator),row.value===null?'—':pct(row.value)])),
+    'As flags representam menção no campo Skills; não demonstram exigência de idioma. Zero, flag inválida e texto ausente são estados diferentes.')+
+    historicalPanel('ingles-area','Inglês por área',historicalBars('Menções ao inglês por área',data.english.by_area,row=>row.area,row=>row.value)+
+      table('Inglês por área',['Área','Menções','Base válida','Prevalência'],data.english.by_area.map(row=>[
+        safe(row.area),fmt(row.numerator),fmt(row.denominator),historicalPct(row.value)])))+
+    historicalPanel('ingles-senioridade','Inglês por senioridade',table('Inglês por senioridade',['Senioridade','Menções','Base válida','Prevalência'],data.english.by_seniority.map(row=>[
+      safe(row.seniority),fmt(row.numerator),fmt(row.denominator),historicalPct(row.value)])))+
+    historicalPanel('ingles-cruzamento','Inglês × área × senioridade',table('Inglês por área e senioridade',['Área','Senioridade','Menções','Base válida','Prevalência'],data.english.by_area_seniority.map(row=>[
+      safe(row.area),safe(row.seniority),fmt(row.numerator),fmt(row.denominator),historicalPct(row.value)])))+
+    historicalPanel('ingles-titulos','Inglês por título observado',table('Inglês por título',['Título','Área','Menções','Base válida','Prevalência'],titles.map(row=>[
+      safe(row.title),safe(row.area),fmt(row.numerator),fmt(row.denominator),historicalPct(row.value)])),
+      'Títulos com pelo menos 5 vagas; os demais permanecem consultáveis pelo filtro de título.')+
+    historicalPanel('ingles-ia','Inglês em vagas com e sem IA',table('Inglês e IA',['Grupo','Menções','Base válida','Prevalência'],data.english_by_ai.map(row=>[
+      row.ai==='1'?'IA=1':'IA=0',fmt(row.numerator),fmt(row.denominator),historicalPct(row.value)])),
+      'Cada grupo usa suas próprias vagas com flag de inglês válida. A comparação é descritiva.')+
+    historicalPanel('idiomas-ia','Idiomas e IA',table('Menções a idiomas em vagas com e sem IA',
+      ['Idioma','Com IA','Base com IA','Sem IA','Base sem IA','Diferença (p.p.)'],data.languages_by_ai.map(row=>[
+        safe(row.skill.name),historicalPct(row.with_ai.value),fmt(row.with_ai.denominator),
+        historicalPct(row.without_ai.value),fmt(row.without_ai.denominator),
+        row.difference_pp===null?'—':(row.difference_pp>0?'+':'')+pct(row.difference_pp)])),
+      'Vagas com flag IA válida; cada idioma usa sua própria base de flag binária válida.');
+}
+
+function historicalSalaryModule(data) {
+  const bands=data.bands||[];
+  const groups=(label,rows,getLabel)=>table(label,['Recorte','Faixas válidas','Vagas no recorte','Cobertura',...bands.map(row=>row.band)],rows.map(row=>[
+    safe(getLabel(row)),fmt(row.count),fmt(row.population),pct(row.population?row.count/row.population*100:0),
+    ...bands.map(band=>fmt(row.bands[band.band]||0))]));
+  return historicalPanel('salario','Remuneração · cobertura',
+    metrics([['Faixas válidas',fmt(data.coverage?.numerator||0)],['Cobertura',data.coverage?.value===null?'—':pct(data.coverage.value)]])+
+    '<p class="data-note">Fonte: '+safe(data.source||'scp_03.csv:salario')+' · '+safe(data.reason||data.unit)+
+    ' · ausentes na pesquisa: '+fmt(data.missing_global||0)+'; inválidos: '+fmt(data.invalid_global||0)+'.</p>'+
+    (data.availability==='available'?table('Distribuição das faixas',['Faixa em R$ mil/mês','Vagas','Entre faixas válidas'],bands.map(row=>[
+      safe(row.band),fmt(row.count),row.share===null?'—':pct(row.share)]))+
+      groups('Cobertura salarial por área',data.by_area,row=>row.area)+
+      groups('Cobertura salarial por senioridade',data.by_seniority,row=>row.seniority)+
+      groups('Cobertura salarial por área e senioridade',data.by_area_seniority,row=>row.area+' · '+row.seniority):'')+
+    table('Fontes salariais complementares sem junção comprovada com a Gold',
+      ['Fonte','Registros','Salários preenchidos','Formato R$','Por hora'],(data.related_sources||[]).map(row=>[
+        safe(row.source),fmt(row.population),fmt(row.filled),fmt(row.parseable_brl),fmt(row.hourly)])),
+    'Faixas já classificadas pelo critério histórico, em R$ mil por mês. Não são salários individuais; média, mediana, quartis e boxplot não são calculados.');
+}
+
+function historicalSectorModule(data) {
+  return historicalPanel('setores','Setores econômicos',
+    '<p class="data-note">'+safe(data.reason)+'</p>'+
+    table('Cobertura de empresa nas fontes inspecionadas',['Fonte','Empresas preenchidas','Empresas distintas','Registros'],data.sources.map(row=>[
+      safe(row.source),fmt(row.company_known),fmt(row.company_distinct),fmt(row.population)])),
+    'A lista de empresas observadas não é uma taxonomia setorial. Classificação empresarial fica para a Fase 5.');
+}
+
+function historicalAnalytics(context,areas,query,catalog,skills,profiles,profile,aiModule,languages,salary,sectors) {
   const selected={area_id:query.get('area_id')||'',seniority:query.get('seniority')||'',
     title:query.get('title')||'',category:query.get('category')||'',ai:query.get('ai')||''};
   const categories=[...new Set(catalog.map(row=>row.category).filter(Boolean))].sort();
@@ -907,9 +1010,7 @@ function historicalAnalytics(context,areas,query,catalog,skills,ai,profiles,prof
     historicalPanel('soft','Ranking de soft skills',historicalSkillTable('Soft skills',soft),skillNote)+
     historicalPanel('competencias-outros','Demais competências',historicalSkillTable('Sem classificação hard/soft',unclassified),
       'Formação, idiomas e termos sem classificação hard/soft permanecem explícitos no catálogo.')+
-    historicalPanel('ia','Menções à IA',metrics([['Vagas com IA',fmt(ai.numerator)],['Prevalência',ai.value===null?'Indisponível':pct(ai.value)]])+
-      '<p>'+fmt(ai.numerator)+' / '+fmt(ai.denominator)+' flags válidas · cobertura '+pct((ai.coverage||0)*100)+'</p>',
-      'Flag IA da Gold histórica; não indica uso efetivo nem exigência.')+
+    historicalAiModule(aiModule,selected)+historicalLanguageModule(languages)+historicalSalaryModule(salary)+historicalSectorModule(sectors)+
     historicalPanel('perfis','Perfis por título observado',table('Títulos observados',['Título','Vagas','Suporte'],profileRows)+profileDetail,
       'Tabela: 30 títulos mais frequentes; busca por título exato no CSV. Suporte mínimo para interpretação: 5 vagas; títulos menores continuam consultáveis.');
 }
@@ -943,13 +1044,15 @@ async function renderHistoricalRoute(path,query) {
     const filter={area_id:areaId||query.get('area_id')||undefined,seniority:query.get('seniority')||undefined,
       title:query.get('title')||undefined,category:query.get('category')||undefined,ai:query.get('ai')||undefined};
     const profileFilter={...filter};delete profileFilter.title;delete profileFilter.category;
-    const [catalog,skills,ai,profiles,profile]=await Promise.all([
+    const [catalog,skills,aiModule,languages,salary,sectors,profiles,profile]=await Promise.all([
       historicalAccess.getSkillCatalog(id),
-      historicalAccess.getCompetencies(id,filter),historicalAccess.getAiIndicator(id,filter),
+      historicalAccess.getCompetencies(id,filter),historicalAccess.getAiAnalysis(id,filter),
+      historicalAccess.getLanguageAnalysis(id,filter),historicalAccess.getSalaryAnalysis(id,filter),
+      historicalAccess.getSectorFeasibility(id),
       historicalAccess.getObservedProfiles(id,profileFilter),
       filter.title?historicalAccess.getObservedProfile(id,filter.title,filter.area_id,filter):Promise.resolve(null)]);
     if(request!==historicalRequest)return;
-    const analytics=historicalAnalytics(context,areaRows,query,catalog,skills,ai,profiles,profile);
+    const analytics=historicalAnalytics(context,areaRows,query,catalog,skills,profiles,profile,aiModule,languages,salary,sectors);
     const intro=pageIntro('PESQUISA HISTÓRICA · '+safe(context.name),safe(title));
     const body=areaId?
       '<nav class="breadcrumb" aria-label="Caminho da página"><a href="'+historicalHref(id)+'">Pesquisas históricas</a> / <span aria-current="page">'+safe(title)+'</span></nav>'+
@@ -958,7 +1061,7 @@ async function renderHistoricalRoute(path,query) {
       historicalPanel('senioridade','Senioridade por área',historicalSeniority(detail.seniority,detail.area.numerator),'Denominador: vagas da área; não informado permanece na base.')+
       historicalPanel('cargos','Títulos observados',table('Títulos de cargos observados',['Título original','Vagas'],detail.titles.slice(0,20).map(row=>[safe(row.dimensions.title),fmt(row.value)])),
         'Frequência literal de Cargo no scp_03.csv; não é catálogo de cargos canônicos.')+
-      analytics+['Remuneração','Inglês','Setores','Knowledge Graph'].map((label,i)=>historicalPanel('indisponivel-'+i,label,historicalUnavailable())).join(''):
+      analytics+historicalPanel('indisponivel-grafo','Knowledge Graph',historicalUnavailable()):
       historicalPanel('indicadores','Indicadores da pesquisa',metrics([['População analítica',fmt(population.value)],['Áreas identificadas',String(areaRows.length)]])+
         '<p class="data-note">'+fmt(population.numerator)+' linhas do scp_03.csv · SHA-256 '+safe(context.sha256)+'</p>')+
       historicalPanel('areas','Áreas de atuação',historicalTreemap(areaRows,id)+
@@ -967,7 +1070,7 @@ async function renderHistoricalRoute(path,query) {
       historicalPanel('senioridade','Distribuição por senioridade',historicalSeniority(seniorityRows,context.population),'Inclui a categoria Não informado.')+
       historicalPanel('senioridade-area','Senioridade por área',historicalSeniorityByArea(areaSeniority,areas),'Cada barra usa como denominador as vagas da área e inclui Não informado.')+
       historicalPanel('cobertura','Cobertura dos campos',table('Cobertura',['Campo','Vagas com valor','Cobertura'],coverage.map(row=>[safe(({area:'Área',title:'Título',seniority:'Senioridade',role_type:'Tipo de cargo',state:'UF'})[row.dimensions.field]),fmt(row.numerator),pct(row.value)])))+
-      analytics+['Remuneração','Inglês','Setores','Knowledge Graph'].map((label,i)=>historicalPanel('indisponivel-'+i,label,historicalUnavailable())).join('');
+      analytics+historicalPanel('indisponivel-grafo','Knowledge Graph',historicalUnavailable());
     main.innerHTML=intro+'<div class="wrap body integrated">'+shell+body+'</div>';
   } catch(error) {
     if(request!==historicalRequest)return;

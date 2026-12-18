@@ -28,5 +28,47 @@ for(const [id,study] of Object.entries(studies)){
   assert.equal(empty.population,0);
   assert.equal(empty.skills[0].availability,'unavailable');
   assert.equal(empty.skills[0].value,null);
+  const analysis=await access.getAiAnalysis(id);
+  assert.equal(analysis.overall.numerator,pythonAi.numerator);
+  assert.equal(analysis.by_area.reduce((sum,row)=>sum+row.numerator,0),pythonAi.numerator);
+  assert.equal(analysis.by_area.reduce((sum,row)=>sum+row.population,0),study.context.population);
+  assert.equal(analysis.by_area_seniority.reduce((sum,row)=>sum+row.population,0),study.context.population);
+  assert.equal(analysis.by_area.reduce((sum,row)=>sum+row.share_of_ai,0).toFixed(6),'100.000000');
+  assert.equal((await access.getAiAnalysis(id,{ai:'1'})).overall.value,analysis.overall.value);
+  const expectedCross={'2025':[29,1553],'2026-07':[103,865],'2026-11':[90,698]}[id];
+  const cross=analysis.by_area_seniority.find(row=>row.area_id==='dev'&&row.seniority==='Júnior');
+  assert.deepEqual([cross.numerator,cross.population],expectedCross);
+  const filteredCross=await access.getAiAnalysis(id,{area_id:'dev',seniority:'Júnior',ai:'1'});
+  assert.deepEqual([filteredCross.overall.numerator,filteredCross.overall.population],expectedCross);
+  const english=await access.getLanguageAnalysis(id);
+  const englishMetric=study.metrics.find(row=>row.metric_id==='SKILL-02'&&row.dimensions.column==='sk_ingles');
+  const englishTotal=english.languages.find(row=>row.skill.column==='sk_ingles');
+  assert.deepEqual([englishTotal.numerator,englishTotal.denominator,englishTotal.value],
+    [englishMetric.numerator,englishMetric.denominator,englishMetric.value]);
+  assert.equal(english.english.by_area.reduce((sum,row)=>sum+row.numerator,0),englishTotal.numerator);
+  assert.equal(english.english_by_ai.reduce((sum,row)=>sum+row.numerator,0),englishTotal.numerator);
+  assert.equal(english.languages_by_ai.length,8);
+  const englishAssociation=english.languages_by_ai.find(row=>row.skill.column==='sk_ingles');
+  assert.equal(englishAssociation.with_ai.numerator,english.english_by_ai.find(row=>row.ai==='1').numerator);
+  const salary=await access.getSalaryAnalysis(id);
+  assert.equal(salary.coverage.numerator,id==='2025'?2494:0);
+  assert.equal(salary.bands.reduce((sum,row)=>sum+row.count,0),salary.coverage.numerator);
+  assert.equal(salary.by_area.reduce((sum,row)=>sum+row.population,0),study.context.population);
+  assert.equal(salary.by_area.reduce((sum,row)=>sum+row.count,0),salary.coverage.numerator);
+  assert.equal(salary.by_area_seniority.reduce((sum,row)=>sum+row.count,0),salary.coverage.numerator);
+  const salaryFiltered=await access.getSalaryAnalysis(id,{area_id:'dev',seniority:'Júnior'});
+  assert.equal(salaryFiltered.population,expectedCross[1]);
+  assert(salaryFiltered.coverage.numerator<=salaryFiltered.population);
 }
+const synthetic={context:{id:'synthetic',dataset_version_id:'v1',sha256:'x',filename:'test.csv',snapshot:'test'},
+  metrics:[],skill_catalog:[{id:'synthetic:sk_x',column:'sk_x',name:'X',kind:'hard skill',category:'Test'}],
+  cohorts:[['dev','Júnior','A','1',20,[[0,15]],[]],['dev','Júnior','B','0',20,[[0,5]],[]]]};
+const syntheticAccess=createHistoricalAccess({getStudy:async()=>structuredClone(synthetic),listResearches:async()=>[]});
+const relation=(await syntheticAccess.getAiAnalysis('synthetic')).associations[0];
+assert.equal(relation.difference_pp,50);
+assert.equal(relation.chi_square,10);
+assert.equal(relation.cramers_v,0.5);
+const lowExpected={...synthetic,cohorts:[['dev','Júnior','A','1',2,[[0,1]],[]],['dev','Júnior','B','0',2,[[0,1]],[]]]};
+const smallAccess=createHistoricalAccess({getStudy:async()=>structuredClone(lowExpected),listResearches:async()=>[]});
+assert.equal((await smallAccess.getAiAnalysis('synthetic')).associations[0].chi_square,null);
 console.log('Competências históricas: três pesquisas, rankings, IA, filtros e perfis reconciliados.');

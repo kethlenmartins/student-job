@@ -31,6 +31,59 @@ export function createHistoricalAccess(provider) {
     availability:denominator?'available':'unavailable',comparability:'not_comparable',dimensions,
     provenance:{sha256:study.context.sha256,file:study.context.filename,snapshot:study.context.snapshot}
   });
+  const withoutAi=filter=>{const copy={...filter};delete copy.ai;return copy;};
+  const flagCount=(row,column)=>column==='IA'?row.ai==='1'?row.count:0:row.skills[column]||0;
+  const flagValid=(row,column)=>column==='IA'?row.ai!==null?row.count:0:row.count-(row.invalid[column]||0);
+  const keyFor=(row,dimension)=>dimension==='area'?row.area_id||'Não informado':
+    dimension==='seniority'?row.seniority:dimension==='title'?JSON.stringify([row.area_id,row.title]):
+    JSON.stringify([row.area_id,row.seniority]);
+  const breakdown=(study,filter,dimension,column)=>{
+    const groups=new Map(),population=total(matching(study,filter));
+    for(const row of matching(study,filter)){
+      if(dimension==='title'&&!row.title)continue;
+      const key=keyFor(row,dimension);
+      if(!groups.has(key))groups.set(key,{population:0,numerator:0,denominator:0,
+        area_id:row.area_id,seniority:row.seniority,title:row.title});
+      const group=groups.get(key);
+      group.population+=row.count;
+      group.numerator+=flagCount(row,column);
+      group.denominator+=flagValid(row,column);
+    }
+    const areaNames=new Map(records(study,'AREA-02').map(row=>[row.dimensions.area_id,row.dimensions.area]));
+    return [...groups.values()].map(group=>({...group,...indicator(study,column==='IA'?'AI-01':'LANG-01',
+      group.numerator,group.denominator,group.population,
+      {area_id:group.area_id,seniority:group.seniority,title:group.title,column}),
+      area:areaNames.get(group.area_id)||'Não informado',population_in_filter:population}));
+  };
+  const association=(study,filter)=>{
+    const rows=matching(study,withoutAi(filter)).filter(row=>row.ai!==null);
+    const skills=study.skill_catalog||[];
+    const groups=new Map([['0',{positive:Object.create(null),invalid:Object.create(null)}],
+      ['1',{positive:Object.create(null),invalid:Object.create(null)}]]),populations={'0':0,'1':0};
+    for(const row of rows){
+      const group=groups.get(row.ai);populations[row.ai]+=row.count;
+      for(const [column,count] of Object.entries(row.skills))group.positive[column]=(group.positive[column]||0)+count;
+      for(const [column,count] of Object.entries(row.invalid))group.invalid[column]=(group.invalid[column]||0)+count;
+    }
+    return skills.map(skill=>{
+      const yes={positive:groups.get('1').positive[skill.column]||0,
+        valid:populations['1']-(groups.get('1').invalid[skill.column]||0)};
+      const no={positive:groups.get('0').positive[skill.column]||0,
+        valid:populations['0']-(groups.get('0').invalid[skill.column]||0)};
+      const pYes=yes.valid?yes.positive/yes.valid:null,pNo=no.valid?no.positive/no.valid:null;
+      const a=yes.positive,b=yes.valid-a,c=no.positive,d=no.valid-c,n=a+b+c+d;
+      const expected=[(a+b)*(a+c),(a+b)*(b+d),(c+d)*(a+c),(c+d)*(b+d)].map(x=>n?x/n:0);
+      const chiSquare=expected.every(x=>x>=5)?[a,b,c,d].reduce((sum,observed,i)=>sum+(observed-expected[i])**2/expected[i],0):null;
+      return {skill,with_ai:indicator(study,'SKILL-02',a,yes.valid,populations['1'],{ai:'1',skill_id:skill.id}),
+        without_ai:indicator(study,'SKILL-02',c,no.valid,populations['0'],{ai:'0',skill_id:skill.id}),
+        difference_pp:pYes===null||pNo===null?null:+((pYes-pNo)*100).toFixed(6),
+        lift:pYes===null||pNo===null||!pNo?null:+(pYes/pNo).toFixed(6),
+        chi_square:chiSquare,cramers_v:chiSquare===null||!n?null:Math.sqrt(chiSquare/n),
+        population:n,methodology_version:'historical-scp03-association-v1',
+        availability:pYes===null||pNo===null?'unavailable':'available',
+        assumptions:'Pearson 2×2 apenas se todas as frequências esperadas forem ≥ 5; associação descritiva, sem causalidade.'};
+    });
+  };
   return {
     async listResearches() {
       if(!catalog)catalog=provider.listResearches().catch(error=>{catalog=null;throw error;});
@@ -74,6 +127,80 @@ export function createHistoricalAccess(provider) {
       const study=await load(id),rows=matching(study,filter),population=total(rows);
       return indicator(study,'AI-01',total(rows.filter(row=>row.ai==='1')),
         total(rows.filter(row=>row.ai!==null)),population,filter);
+    },
+    async getAiAnalysis(id,filter={}) {
+      const study=await load(id),base=withoutAi(filter),rows=matching(study,base);
+      const valid=total(rows.filter(row=>row.ai!==null)),positive=total(rows.filter(row=>row.ai==='1'));
+      const byArea=breakdown(study,base,'area','IA');
+      return {context:study.context,overall:indicator(study,'AI-01',positive,valid,total(rows),base),
+        selected_ai:filter.ai??null,by_area:byArea.map(row=>({...row,share_of_ai:positive?row.numerator/positive*100:null,
+          share_denominator:positive})),
+        by_seniority:breakdown(study,base,'seniority','IA'),
+        by_area_seniority:breakdown(study,base,'area_seniority','IA'),
+        by_title:breakdown(study,base,'title','IA').sort((a,b)=>b.value-a.value||b.population-a.population),
+        associations:association(study,base)};
+    },
+    async getLanguageAnalysis(id,filter={}) {
+      const study=await load(id),languages=(study.skill_catalog||[]).filter(skill=>skill.category==='idioma');
+      const base=withoutAi(filter),rows=matching(study,base),population=total(rows);
+      const totals=languages.map(skill=>{
+        const numerator=rows.reduce((sum,row)=>sum+flagCount(row,skill.column),0);
+        const denominator=rows.reduce((sum,row)=>sum+flagValid(row,skill.column),0);
+        return {...indicator(study,'LANG-01',numerator,denominator,population,{column:skill.column,...base}),skill};
+      }).sort((a,b)=>b.numerator-a.numerator||a.skill.name.localeCompare(b.skill.name,'pt-BR'));
+      return {context:study.context,languages:totals,
+        languages_by_ai:association(study,base).filter(row=>row.skill.category==='idioma'),
+        english:{by_area:breakdown(study,base,'area','sk_ingles'),
+          by_seniority:breakdown(study,base,'seniority','sk_ingles'),
+          by_area_seniority:breakdown(study,base,'area_seniority','sk_ingles'),
+          by_title:breakdown(study,base,'title','sk_ingles')},
+        english_by_ai:['0','1'].map(ai=>{
+          const group=rows.filter(row=>row.ai===ai),n=total(group);
+          return {...indicator(study,'LANG-01',group.reduce((sum,row)=>sum+flagCount(row,'sk_ingles'),0),
+            group.reduce((sum,row)=>sum+flagValid(row,'sk_ingles'),0),n,{column:'sk_ingles',ai}),ai};
+        })};
+    },
+    async getSalaryAnalysis(id,filter={}) {
+      const study=await load(id),allRows=matching(study,filter),population=total(allRows);
+      const source=study.salary;
+      if(!source)return {availability:'unavailable',reason:'Produto salarial ausente.',population};
+      const rows=source.cohorts.filter(([area,level,title,ai])=>(!filter.area_id||area===filter.area_id)&&
+        (!filter.seniority||level===filter.seniority)&&(!filter.title||title===filter.title)&&
+        (filter.ai==null||ai===String(filter.ai)));
+      const valid=rows.reduce((sum,row)=>sum+row[5],0);
+      const areaNames=new Map(records(study,'AREA-02').map(row=>[row.dimensions.area_id,row.dimensions.area]));
+      const make=(dimension)=>{
+        const groups=new Map();
+        const keyForSalary=(area,level)=>dimension==='area'?area:dimension==='seniority'?level:JSON.stringify([area,level]);
+        for(const row of allRows){
+          const key=keyForSalary(row.area_id,row.seniority);
+          if(!groups.has(key))groups.set(key,{area_id:row.area_id,seniority:row.seniority,
+            population:0,count:0,bands:Object.create(null)});
+          groups.get(key).population+=row.count;
+        }
+        for(const [area,level,title,ai,band,count] of rows){
+          const key=keyForSalary(area,level);
+          const group=groups.get(key);group.count+=count;group.bands[band]=(group.bands[band]||0)+count;
+        }
+        return [...groups.values()].map(row=>({...row,area:areaNames.get(row.area_id)||'Não informado'}))
+          .sort((a,b)=>b.count-a.count);
+      };
+      return {context:study.context,source:source.source,unit:source.unit,population,
+        related_sources:source.related_sources||[],
+        coverage:{...indicator(study,'SAL-COV-01',valid,population,population,filter),
+          methodology_version:'historical-scp03-salary-band-v1'},
+        bands:source.bands.map(band=>({band,count:rows.reduce((sum,row)=>sum+(row[4]===band?row[5]:0),0),
+          denominator:valid,share:valid?rows.reduce((sum,row)=>sum+(row[4]===band?row[5]:0),0)/valid*100:null})),
+        by_area:make('area'),by_seniority:make('seniority'),by_area_seniority:make('area_seniority'),
+        invalid_global:source.invalid,missing_global:source.missing,
+        availability:valid?'available':'unavailable',
+        reason:valid?null:'Nenhuma faixa salarial válida na Gold histórica deste recorte.'};
+    },
+    async getSectorFeasibility(id) {
+      const study=await load(id);
+      return {research_id:id,dataset_version_id:study.context.dataset_version_id,
+        sources:study.salary?.related_sources||[],availability:'unavailable',
+        reason:'Empresa existe em fontes anteriores, mas a Gold não preserva essa coluna nem chave de junção; o acervo não contém setor classificado.'};
     },
     async getObservedProfiles(id,filter={},minimum=5) {
       const study=await load(id),rows=matching(study,filter),groups=new Map();
