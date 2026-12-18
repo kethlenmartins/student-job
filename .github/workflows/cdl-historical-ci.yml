@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      P02_ARTIFACTS: ${{ runner.temp }}/cdl-playwright
+      P02_ARTIFACTS: /tmp/cdl-playwright
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
