@@ -24,4 +24,4 @@ cd ../..
 pnpm check
 ```
 
-A última linha deve ser executada em `versao4/`. Para gerar as seis capturas após iniciar o servidor, execute `PHASE2_SCREENSHOTS=../../docs/phase2-screenshots P02_URL=http://127.0.0.1:3000/ node tests/historical.cjs` em `versao4/design/prototype`. A suíte de navegador requer que o ambiente permita abrir `127.0.0.1`; neste ambiente restrito o servidor falhou com `EPERM` antes do Playwright. Não trate essa falha como aprovação visual. As capturas desktop/mobile devem ser geradas somente após abrir a aplicação real e validar os três estudos.
+A última linha deve ser executada em `versao4/`. Com o servidor iniciado, execute `P02_URL=http://127.0.0.1:3000/ node tests/historical.cjs` em `versao4/design/prototype` para validar as três pesquisas em desktop e mobile. A suíte de navegador requer que o ambiente permita abrir `127.0.0.1`; neste ambiente restrito o servidor falhou com `EPERM` antes do Playwright. Não trate essa falha como aprovação visual. As capturas foram dispensadas pelo usuário.
