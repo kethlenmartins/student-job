@@ -17,8 +17,9 @@ export function viewerNavigation() {
   return '<a href="#/prototipo" aria-current="page">Estudo</a>';
 }
 
-export function cdlNavigation(active) {
+export function cdlNavigation(active,beta=false) {
   const current=key=>active===key?' aria-current="page"':'';
+  if(beta)return '<a href="'+base+'/#/historico"'+current('historical')+'>Pesquisas históricas · beta</a>';
   return '<a href="'+base+'/#/prototipo"'+current('study')+'>Estudo</a>'+
     '<a href="'+base+'/#/historico"'+current('historical')+'>Pesquisas históricas</a>'+
     '<a href="'+base+'/experimentos/#/p08"'+current('history')+'>Comparação histórica</a>'+

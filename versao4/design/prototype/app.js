@@ -15,7 +15,7 @@ const [session, currentPublication]=await Promise.all([publicationApi('session')
 const preview=session.role==='CDL'&&previewQuery.get('preview')==='1';
 if(!preview&&location.search)history.replaceState(null,'',location.pathname+location.hash);
 let catalog=session.role==='CDL'&&!preview?await publicationApi('cdl/catalog'):null;
-const historicalUI=catalog?await import('./experimentos/integrated-history.js'):null;
+const historicalUI=catalog?(session.beta?{}:await import('./experimentos/integrated-history.js')):null;
 const historicalAccess=catalog?createHistoricalAccess(localHistoricalProvider):null;
 if(historicalUI){
   for(const href of ['./experimentos/historical.css','./experimentos/review/review.css']){
@@ -1019,7 +1019,7 @@ async function renderHistoricalRoute(path,query) {
   const request=++historicalRequest;
   const navigation=document.querySelector('#modes');
   navigation.hidden=false;
-  navigation.innerHTML=cdlNavigation('historical');
+  navigation.innerHTML=cdlNavigation('historical',session.beta);
   document.querySelector('.brand').href=historicalHref(query.get('research_id')||'2025');
   main.innerHTML=pageIntro('CDL · DADOS HISTÓRICOS','Pesquisas históricas')+'<div class="wrap body" role="status">Carregando pesquisa histórica…</div>';
   try {
@@ -1082,6 +1082,11 @@ function render(keepFocus=true) {
   const active=document.activeElement;
   const sig=keepFocus&&active?.dataset?Object.entries(active.dataset).filter(([k])=>k!=='value'):null;
   let [path,query='']=location.hash.slice(1).split('?');
+  if(session.beta&&!/^\/historico(?:\/|$)/.test(path)){
+    route={mode:'historico',page:'',id:'',value:'',query:new URLSearchParams()};
+    location.hash='#/historico';
+    return;
+  }
   if(state.persona==='Viewer') {
     if(!/^\/prototipo(?:\/|$)/.test(path))path='/prototipo';
     const publicQuery=new URLSearchParams(query);

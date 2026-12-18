@@ -9,6 +9,8 @@
   "scripts": {
     "start": "node scripts/start.mjs",
     "build": "node scripts/build.mjs",
+    "build:beta": "node scripts/build-beta.mjs",
+    "test:beta": "node tests/beta-api.test.mjs",
     "test": "node experimentos/tests/model.test.mjs && node experimentos/tests/integrated-history.test.mjs && node tests/historical-skills.test.mjs",
     "test:browser": "node scripts/test-browser.mjs",
     "vendor": "node scripts/vendor.mjs"
