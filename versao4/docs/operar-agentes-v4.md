@@ -4,7 +4,7 @@
 
 Admin/Operator cadastra o agente em **Gestão Técnica → Agentes → Cadastrar agente**. O Worker cria a máquina, o agente e uma credencial aleatória; somente o hash SHA-256 da credencial é gravado em `agent_credentials.token_hash`. A resposta de provisionamento contém o token uma única vez. Guarde-o em cofre de segredos ou no arquivo de ambiente local com permissão `600`. Fechar o diálogo descarta o valor da memória da página. Se perder o token, provisione uma nova credencial por rotação (ainda não existe endpoint de revogação/rotação nesta versão).
 
-O agente é um executor local: a plataforma não consegue iniciar processos em uma máquina sem que o serviço local tenha sido instalado e autorizado. Depois de iniciado, o comando `run` mantém o processo ativo, atualiza heartbeat, consulta a fila, respeita as capacidades anunciadas e executa tarefas compatíveis. O control plane continua decidindo leases e tentativas.
+O agente é um executor local: a plataforma não consegue iniciar processos em uma máquina sem que o serviço local tenha sido instalado e autorizado. `run` mantém heartbeat periódico e renova cada lease ativa pelo endpoint autenticado de heartbeat da tentativa. Renovação rejeitada por expiração ou credencial inválida impede a consolidação; para coleta, o processo filho é encerrado.
 
 ## Ubuntu/Linux
 
@@ -50,7 +50,7 @@ set +a
 student-job-agent --machine-name coletor-01 --profile "$STUDENT_JOB_CHROME_PROFILE" run
 ```
 
-`run` consulta uma tarefa por vez, aguarda `--poll-seconds` (padrão 15) quando a fila está vazia, e repete após falhas transitórias. Ctrl+C encerra o loop. A sessão precisa permanecer ativa para tarefas que usam navegador.
+`run` supervisiona slots e continua consultando quando a fila está vazia. Parâmetros: `--slots` capacidade desejada, `--poll-seconds` (15), `--heartbeat-seconds` (30), `--lease-renew-seconds` (60). O Worker limita claims pela capacidade persistida da máquina. Como o coletor V3 usa um perfil Chrome persistente, o executor limita coleta a um slot efetivo por serviço até haver suporte a perfis autenticados isolados por slot; tarefas sem navegador podem usar os slots configurados. A contagem de slots registrada não significa que todos possam coletar simultaneamente. Ctrl+C encerra o supervisor; a sessão precisa permanecer ativa para tarefas com navegador.
 
 ## systemd de usuário (opcional)
 
@@ -65,12 +65,12 @@ systemctl --user status student-job-agent.service
 journalctl --user -u student-job-agent.service -f
 ```
 
-O serviço é de usuário, não requer `sudo`, reinicia após falha e lê credenciais de `~/.config/student-job/agent.env`. Não configure `loginctl enable-linger` automaticamente: isso altera o comportamento da sessão do usuário. Em máquinas suspensas/desligadas o agente fica offline; execução do Chrome pode exigir sessão gráfica desbloqueada. Para parar/remover: `systemctl --user disable --now student-job-agent.service`, depois remova manualmente o serviço e o arquivo de credenciais quando tiver certeza de que não são mais necessários.
+O template é um exemplo e precisa apontar para o caminho real do clone e para o ambiente virtual criado. Ele não instala nem inicia nada sozinho. Antes de copiar, ajuste `WorkingDirectory` e `ExecStart` para o caminho absoluto da sua máquina; não copie por cima de um serviço já existente. Serviço de usuário não requer `sudo`; lê credenciais de `~/.config/student-job/agent.env`. Não configure `loginctl enable-linger` automaticamente. Suspensão/desligamento interrompem heartbeats; Chrome pode exigir sessão gráfica ativa.
 
-## Estados e limites
+## Credenciais e estados
 
-T05 atualiza a lista por polling. O primeiro heartbeat atualiza `last_seen_at`; `online` significa heartbeat recente (até 5 minutos), `stale` entre 5 e 15 minutos, `offline` depois de 15 minutos e `revoked` quando a credencial/agente foi revogado. Slots vêm da máquina e as tentativas com lease ativo ocupam slots. `accepting tasks` não é persistido como estado separado: depende de conectividade, slot livre, capacidade compatível e tarefas pendentes. Não há ação remota de iniciar/parar/reiniciar nem rotação/revogação de credencial exposta por API nesta entrega.
+T05 atualiza a lista por polling. `online` significa heartbeat recente (até 5 minutos), `stale` entre 5 e 15 minutos, `offline` depois de 15 minutos e `revoked` para agente revogado. Rotação invalida atomicamente a credencial anterior; tarefas ativas podem continuar com o mesmo agente lógico. Revogação marca tentativas ativas como retryable e encerra o fencing, permitindo redistribuição. Apenas hash SHA-256 é persistido. A credencial nova é exibida uma vez no detalhe do agente. `accepting tasks` depende de conectividade, slot livre, capacidade compatível e fila. Não há controle remoto de pausa/início do processo local.
 
 ## Testes e suporte
 
-`run` pode ser validado com mocks do executor e fila de teste; não execute tarefas Glassdoor reais em homologação. O Worker exige Supabase e binding R2 para as operações que armazenam artefatos. A disponibilidade local dessas dependências não prova integração real.
+Os testes Python simulam respostas HTTP do Worker; não comprovam atomicidade PostgreSQL nem integração real com Supabase/R2. Não execute tarefas Glassdoor reais em homologação. A migration M8 é local e precisa ser aplicada antes de usar endpoints de rotação/revogação e renew fenced.

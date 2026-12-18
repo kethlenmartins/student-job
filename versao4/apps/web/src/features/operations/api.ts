@@ -1,9 +1,11 @@
-import type { AgentProvisionInput, AgentProvisioned, AgentTaskAssignment, AuditEvent, DatasetDetail, OperationalAgent, OperationalSummary, OperationalTask, Paginated, PipelineRun, TaskAttempt } from "@student-job/contracts";
+import type { AgentCredentialRotated, AgentProvisionInput, AgentProvisioned, AgentTaskAssignment, AuditEvent, DatasetDetail, OperationalAgent, OperationalSummary, OperationalTask, Paginated, PipelineRun, TaskAttempt } from "@student-job/contracts";
 import { api } from "../../services/api/client";
 export const operationsApi = (base: string, token: string) => ({
   summary: (researchId?: string) => api<OperationalSummary>(base, `/api/v1/operations/summary${researchId ? `?research_id=${encodeURIComponent(researchId)}` : ""}`, token),
   agents: () => api<OperationalAgent[]>(base, "/api/v1/agents", token),
   provisionAgent: (input: AgentProvisionInput) => api<AgentProvisioned>(base, "/api/v1/agents", token, { method: "POST", body: JSON.stringify(input) }),
+  rotateAgentCredential: (id: string) => api<AgentCredentialRotated>(base, `/api/v1/agents/${id}/credentials/rotate`, token, { method: "POST" }),
+  revokeAgentCredential: (id: string) => api<{agent_id:string;status:string}>(base, `/api/v1/agents/${id}/credentials/revoke`, token, { method: "DELETE" }),
   agent: (id: string) => api<OperationalAgent>(base, `/api/v1/agents/${id}`, token),
   agentTasks: (id: string) => api<Paginated<AgentTaskAssignment>>(base, `/api/v1/agents/${id}/tasks`, token),
   tasks: (query = "") => api<Paginated<OperationalTask>>(base, `/api/v1/tasks${query ? `?${query}` : ""}`, token),

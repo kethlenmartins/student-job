@@ -1,5 +1,5 @@
 import { analyticsCatalog } from "@student-job/contracts";
-import type { AgentHeartbeatInput, AgentProvisionInput, AgentProvisioned, AgentTaskAssignment, AnalyticPoint, AnalyticQueryResult, ClaimedTask, CollectionRun, CollectionSettings, DatasetDetail, DatasetRegisterInput, DatasetVersion, EnrichmentResultInput, MetricDefinition, OperationalAgent, OperationalSummary, OperationalTask, Paginated, PipelineRun, Publication, Research, ResearchConfig, ResearchConfigCreateInput, ResearchCreateInput, ResearchPlan, TaskAttempt, TaskStatus, AuditEvent } from "@student-job/contracts";
+import type { AgentCredentialRotated, AgentHeartbeatInput, AgentProvisionInput, AgentProvisioned, AgentTaskAssignment, AnalyticPoint, AnalyticQueryResult, ClaimedTask, CollectionRun, CollectionSettings, DatasetDetail, DatasetRegisterInput, DatasetVersion, EnrichmentResultInput, MetricDefinition, OperationalAgent, OperationalSummary, OperationalTask, Paginated, PipelineRun, Publication, Research, ResearchConfig, ResearchConfigCreateInput, ResearchCreateInput, ResearchPlan, TaskAttempt, TaskStatus, AuditEvent } from "@student-job/contracts";
 
 export interface Env { ALLOWED_ORIGIN: string; SUPABASE_URL?: string; SUPABASE_PUBLISHABLE_KEY?: string; SUPABASE_SECRET_KEY?: string; BOOTSTRAP_ADMIN_EMAIL?: string; ARTIFACTS?: R2Bucket; }
 type AuthUser = { id: string; email?: string };
@@ -137,7 +137,7 @@ export default { async fetch(request: Request, env: Env): Promise<Response> {
     const agent = await agentForToken(request, env); const body = await readJson(request) as { lease_token?: string } | null;
     if (!agent) return json({ code: "unauthenticated", message: "Credencial de agente inválida" }, 401, origin);
     if (!body?.lease_token) return json({ code: "validation_error", message: "Lease token obrigatório" }, 400, origin);
-    const result = await rpc(env, "renew_task_lease", { p_attempt_id: renewMatch[1], p_lease_token: body.lease_token, p_lease_seconds: 300 });
+    const result = await rpc(env, "renew_agent_task_lease", { p_attempt_id: renewMatch[1], p_agent_id: agent.id, p_lease_token: body.lease_token, p_lease_seconds: 300 });
     if (!result.ok) return json({ code: "control_plane_unavailable", message: "Não foi possível renovar o lease" }, 503, origin);
     const expiry = await result.json<string | null>();
     if (!expiry) return json({ code: "lease_invalid", message: "Lease expirado ou inválido" }, 409, origin);
@@ -183,6 +183,26 @@ export default { async fetch(request: Request, env: Env): Promise<Response> {
     await audit(env, user, "agent.provisioned", "agent", agent.id, { machine_id: machine.id, machine_name: machine.name });
     const data: AgentProvisioned = { agent_id: agent.id, machine_id: machine.id, token };
     return json({ data }, 201, origin);
+  }
+  const credentialAction = url.pathname.match(/^\/api\/v1\/agents\/([0-9a-f-]{36})\/credentials\/(rotate|revoke)$/i);
+  if (credentialAction && (request.method === "POST" || request.method === "DELETE")) {
+    if (!canIngest(profile)) return json({ code: "forbidden", message: "Somente Admin/Operator podem administrar credenciais de agentes" }, 403, origin);
+    const agentId = credentialAction[1];
+    const lookup = await supabase(env, `/agents?id=eq.${agentId}&revoked_at=is.null&select=id,machine_id`);
+    if (!lookup.ok) return json({ code: "control_plane_unavailable", message: "Não foi possível consultar agente" }, 503, origin);
+    const [target] = await lookup.json<Array<{id:string;machine_id:string}>>();
+    if (!target) return json({ code: "not_found", message: "Agente ativo não encontrado" }, 404, origin);
+    if (credentialAction[2] === "revoke") {
+      const revoked = await rpc(env, "revoke_agent_credential", { p_agent_id: agentId });
+      if (!revoked.ok || !await revoked.json<boolean>()) return json({ code: "conflict", message: "Credencial já revogada ou agente inativo" }, 409, origin);
+      await audit(env, user, "agent.credential_revoked", "agent", agentId, { machine_id: target.machine_id });
+      return json({ data: { agent_id: agentId, status: "revoked" } }, 200, origin);
+    }
+    const token = newSecret();
+    const rotated = await rpc(env, "rotate_agent_credential", { p_agent_id: agentId, p_token_hash: await hashSecret(token) });
+    if (!rotated.ok || !await rotated.json<boolean>()) return json({ code: "conflict", message: "Não foi possível rotacionar a credencial" }, 409, origin);
+    await audit(env, user, "agent.credential_rotated", "agent", agentId, { machine_id: target.machine_id });
+    return json({ data: { agent_id: agentId, token } satisfies AgentCredentialRotated }, 201, origin);
   }
   // Human operational read APIs. They intentionally return no agent credential,
   // lease token, object URL or raw secret, and are restricted to Admin/Operator.

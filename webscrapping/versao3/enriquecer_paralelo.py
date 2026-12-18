@@ -254,6 +254,31 @@ async def main() -> None:
                         await asyncio.sleep(2 * (tentativa + 1))
             raise RuntimeError("não foi possível obter a página após as tentativas")
 
+        async def buscar_com_timeout_limpo(row: dict, url: str) -> str:
+            """Cancela e aguarda a tarefa antes de propagar o timeout.
+
+            Chamadas Playwright podem concluir com erro depois que o timeout
+            externo vence. Consumir esse resultado evita o aviso "Future
+            exception was never retrieved" e impede que ele vaze para a aba
+            seguinte.
+            """
+            tarefa = asyncio.create_task(buscar_descricao(row, url))
+            try:
+                return await asyncio.wait_for(
+                    asyncio.shield(tarefa), timeout=args.timeout_item
+                )
+            except TimeoutError:
+                tarefa.cancel()
+                try:
+                    await tarefa
+                except asyncio.CancelledError:
+                    pass
+                except Exception:
+                    # A exceção original da navegação foi consumida; o status
+                    # desta linha continua sendo tratado como timeout abaixo.
+                    pass
+                raise
+
         while True:
             item = await fila.get()
             if item is None:
@@ -268,9 +293,7 @@ async def main() -> None:
                 status = "ja_preenchida"
             else:
                 try:
-                    descricao = await asyncio.wait_for(
-                        buscar_descricao(row, url), timeout=args.timeout_item
-                    )
+                    descricao = await buscar_com_timeout_limpo(row, url)
                     row["Skills Necessarias"] = descricao or "NF"
                     status = "ok" if descricao else "sem_descricao"
                     falhas_na_aba = 0

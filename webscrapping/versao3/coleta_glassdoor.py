@@ -802,6 +802,10 @@ async def main() -> None:
         help="Índice final das keywords, exclusivo (default: todas)"
     )
     parser.add_argument(
+        "--keyword", type=str,
+        help="Executa somente esta palavra-chave (adapter de tarefa V4)"
+    )
+    parser.add_argument(
         "--ufs", type=str, default=None,
         help="UFs a processar, separadas por vírgula (ex: SP,RJ). Default: todas"
     )
@@ -861,7 +865,13 @@ async def main() -> None:
     session_marker = chrome_profile_dir / ".session"
 
     todas_palavras = carregar_palavras_chave(KEYWORDS_FILE)
-    palavras_chave = todas_palavras[args.kw_inicio:args.kw_fim]
+    if args.keyword is not None:
+        keyword = args.keyword.strip()
+        if not keyword:
+            parser.error("--keyword não pode ser vazio")
+        palavras_chave = [keyword]
+    else:
+        palavras_chave = todas_palavras[args.kw_inicio:args.kw_fim]
 
     todas_localizacoes = localizacoes_ordenadas()
     if args.ufs:

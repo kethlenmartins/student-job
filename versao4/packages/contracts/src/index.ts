@@ -25,6 +25,7 @@ export interface Task<T = Record<string, unknown>> { id: string; research_id: st
 export interface CollectionRun { pipeline_run_id: string; research_id: string; config_version: number; task_count: number; }
 export interface AgentProvisionInput { machine_name: string; agent_version: string; capabilities?: string[]; max_scraping_slots?: number; }
 export interface AgentProvisioned { agent_id: string; machine_id: string; token: string; }
+export interface AgentCredentialRotated { agent_id: string; token: string; }
 export interface AgentHeartbeatInput { machine_name: string; agent_version?: string; capabilities?: string[]; max_scraping_slots?: number; }
 export interface ClaimedTask { task: AgentTask; attempt_id: string; lease_token: string; lease_expires_at: string; }
 export interface EnrichmentResultInput {

@@ -26,3 +26,13 @@ As telas sempre obtêm uma versão Gold autorizada por produto antes de consulta
 ## Validação
 
 `pnpm check`, 11 testes frontend, 12 Python, verificação do catálogo, build e `git diff --check` passaram. Build inicial: 97,51 kB gzip; chunk analítico: 2,37 kB gzip. Não houve screenshot/Playwright/axe porque Chromium continua indisponível. Homologação real de Supabase/R2/M7 permanece pendente. A cobertura unitária específica de contexto múltiplo/filtros/exportação continua uma pendência de homologação frontend: a infraestrutura Vitest atual não possui mocks de hooks/API analítica.
+# Onboarding e executor distribuído — continuação
+
+| Entrega | Estado | Evidência | Pendência |
+|---|---|---|---|
+| Lease renewal fenced | Implementado localmente | M8 cria `renew_agent_task_lease(attempt, agent, token)` e Worker encaminha identidade autenticada | Aplicar M8 apenas em banco local descartável e validar atomicidade PostgreSQL |
+| Heartbeat/supervisor | Parcial | CLI separa heartbeat periódico, claim e renewal por tentativa; `run` usa pool concorrente | Interrupção de tarefa de enrichment após perda de lease e teste end-to-end com relógio controlado |
+| Concorrência segura | Parcial | Pool limita slots; coleta limita um slot por serviço por compartilhar perfil persistente Chrome | Concorrência total multi-slot depende de perfis isolados autenticados |
+| Rotação/revogação | Implementado em código local | API Admin/Operator; RPC transacional M8; auditoria sem segredos; revogação reabre tentativas | Homologar M8 localmente; endpoints dependem da migration |
+| T05/T06 | Parcial | T05 provisiona; T06 rotaciona/revoga e apresenta token novo uma vez | Testes de componente/API e QA Playwright |
+| Dois executores sintéticos | Pendente | Unit tests de slots e renewal | Cenário multi-executor completo contra control plane simulado/local |

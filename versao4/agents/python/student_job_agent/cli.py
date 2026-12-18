@@ -1,9 +1,11 @@
 """Agente M3: heartbeat, claim e execução isolada de coleta Bronze."""
 from __future__ import annotations
-import argparse, hashlib, json, os, platform, subprocess, sys, time, signal
+import argparse, hashlib, json, os, platform, subprocess, sys, time, signal, threading
+from concurrent.futures import ThreadPoolExecutor, Future
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 try:
     from .pipeline import execute_pipeline
     from .criteria import snapshot
@@ -18,6 +20,20 @@ DEFAULT_COLLECTOR_PATH = Path(__file__).resolve().parents[4] / "webscrapping" / 
 def post(url: str, token: str, payload: dict | None = None) -> dict | None:
     request = Request(url, data=json.dumps(payload or {}).encode(), method="POST", headers={"X-Agent-Token": token, "Content-Type": "application/json"})
     with urlopen(request, timeout=20) as response: return json.loads(response.read())["data"]
+
+def renew_lease(url: str, token: str, claim: dict) -> bool | None:
+    try:
+        post(f"{url.rstrip('/')}/api/v1/agents/claims/{claim['attempt_id']}/heartbeat", token, {"lease_token": claim["lease_token"]})
+        return True
+    except HTTPError as error:
+        return False if error.code in (401, 409) else None
+    except Exception:
+        return None
+
+def effective_slots(requested: int, capabilities: list[str]) -> int:
+    """One persistent Glassdoor profile is serial; non-browser work may use N slots."""
+    requested=max(1,requested)
+    return min(requested,1) if "collect" in capabilities else requested
 
 def upload_bronze(url: str, token: str, claim: dict, artifact: Path, record: dict) -> dict:
     request = Request(f"{url.rstrip('/')}/api/v1/artifacts/bronze", data=artifact.read_bytes(), method="PUT", headers={"X-Agent-Token": token, "Content-Type": "text/csv; charset=utf-8", "X-Task-Id": record["task_id"], "X-Attempt-Id": record["attempt_id"], "X-Lease-Token": claim["lease_token"], "X-Sha256": record["sha256"], "X-Row-Count": str(record["row_count"])})
@@ -45,7 +61,7 @@ def register_datasets(url: str, token: str, output_dir: Path, manifests: list[st
         registered[document["dataset_name"]] = registered_dataset["id"]; results.append(registered_dataset)
     return results
 
-def run_collect_task(claim: dict, args: argparse.Namespace) -> None:
+def run_collect_task(claim: dict, args: argparse.Namespace, lease_lost: threading.Event | None = None) -> None:
     """Executa uma combinação keyword × UF e cria manifesto recuperável local."""
     task = claim["task"]
     if task["type"] != "collect.glassdoor": raise RuntimeError(f"tipo não suportado: {task['type']}")
@@ -53,7 +69,15 @@ def run_collect_task(claim: dict, args: argparse.Namespace) -> None:
     if not collector.is_file(): raise FileNotFoundError(f"coletor não encontrado: {collector}")
     settings = payload["collection_settings"]
     command = [sys.executable, str(collector), "--keyword", payload["keyword"], "--ufs", payload["uf"], "--run-id", task["id"], "--perfil", args.profile, "--sem-enriquecer", "--assume-logged-in", "--max-vagas-por-busca", str(settings["max_jobs_per_search"]), "--max-pausa", str(settings["max_pause_seconds"]), "--timeout-operacao", str(max(30, settings["operation_timeout_seconds"]))]
-    subprocess.run(command, cwd=collector.parent, check=True)
+    child = subprocess.Popen(command, cwd=collector.parent)
+    while child.poll() is None:
+        if lease_lost and lease_lost.wait(1):
+            child.terminate()
+            try: child.wait(timeout=10)
+            except subprocess.TimeoutExpired: child.kill(); child.wait()
+            raise RuntimeError("lease_lost_execution_stopped")
+        time.sleep(0.2)
+    if child.returncode: raise subprocess.CalledProcessError(child.returncode, command)
     bronze = collector.parent / "data" / "runs" / task["id"] / "bronze"; files = list(bronze.glob("*.csv"))
     if len(files) != 1: raise RuntimeError(f"esperava um CSV Bronze em {bronze}; encontrados {len(files)}")
     artifact = files[0]
@@ -108,6 +132,8 @@ def main() -> None:
     parser.add_argument("--capabilities", default=os.getenv("STUDENT_JOB_AGENT_CAPABILITIES", "collect,enrich"), help="Capabilities separadas por vírgula")
     parser.add_argument("--enrichment-mock-file", type=Path, help="Mapa JSON URL → descrição para execução segura/testes")
     parser.add_argument("--poll-seconds", type=int, default=15, help="Intervalo entre consultas da fila no modo run contínuo")
+    parser.add_argument("--heartbeat-seconds", type=int, default=30)
+    parser.add_argument("--lease-renew-seconds", type=int, default=60)
     parser.add_argument("--register", action="store_true", help="Após transformar, envia objetos ao R2 e registra snapshots")
     parser.add_argument("command", choices=("heartbeat", "claim", "run", "transform", "snapshot-criteria"), nargs="?", default="heartbeat")
     args = parser.parse_args()
@@ -128,38 +154,62 @@ def main() -> None:
     if not args.api_url or not args.token: parser.error("defina --api-url/--token ou variáveis STUDENT_JOB_*")
     base_url = args.api_url.rstrip("/")
     capabilities=[value.strip() for value in args.capabilities.split(",") if value.strip()]
+    effective_slots = effective_slots(args.slots, capabilities)
     def heartbeat() -> dict:
-        return post(f"{base_url}/api/v1/agents/heartbeat", args.token, {"machine_name": args.machine_name, "agent_version": args.agent_version, "capabilities": capabilities, "max_scraping_slots": args.slots}) or {}
+        return post(f"{base_url}/api/v1/agents/heartbeat", args.token, {"machine_name": args.machine_name, "agent_version": args.agent_version, "capabilities": capabilities, "max_scraping_slots": effective_slots}) or {}
     if args.command == "heartbeat":
         print(json.dumps(heartbeat(), ensure_ascii=False))
         return
     if args.command == "claim":
         heartbeat(); claim = post(f"{base_url}/api/v1/agents/claims/next", args.token)
         print(json.dumps(claim or {"message": "Nenhuma tarefa disponível"}, ensure_ascii=False)); return
-    if args.poll_seconds < 2: parser.error("--poll-seconds deve ser pelo menos 2")
+    if args.poll_seconds < 2 or args.heartbeat_seconds < 5 or args.lease_renew_seconds < 10: parser.error("Intervalos inválidos")
     stopping = False
-    active_child: subprocess.Popen | None = None
     def stop(_signal: int, _frame: object) -> None:
         nonlocal stopping
         stopping = True
-        if active_child and active_child.poll() is None:
-            active_child.terminate()
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
-    print(f"Agente ativo em {base_url}; capabilities={','.join(capabilities)}; polling={args.poll_seconds}s", flush=True)
-    while not stopping:
+    # O coletor usa um único perfil Chrome persistente; não é seguro compartilhar
+    # esse perfil entre processos. Até existir perfil/sessão isolada por slot,
+    # coleta fica serializada. Enriquecimento sem navegador pode usar N slots.
+    last_heartbeat = 0.0
+    active: dict[Future, tuple[dict, threading.Event]] = {}
+    def execute_claim(claim: dict) -> None:
+        stop_renew=threading.Event(); lost=threading.Event()
+        def lease_loop() -> None:
+            while not stop_renew.wait(args.lease_renew_seconds):
+                result=renew_lease(base_url,args.token,claim)
+                if result is False: lost.set(); return
+        renewer=threading.Thread(target=lease_loop,daemon=True); renewer.start()
         try:
-            heartbeat()
-            claim = post(f"{base_url}/api/v1/agents/claims/next", args.token)
-            if not claim:
-                time.sleep(args.poll_seconds); continue
             task_type=claim["task"]["type"]
-            if task_type == "collect.glassdoor": run_collect_task(claim, args)
-            elif task_type == "enrich.glassdoor": run_enrich_task(claim, args)
-            else: print(f"Tipo de tarefa não suportado: {task_type}", file=sys.stderr, flush=True)
-        except Exception as error:
-            print(f"Falha recuperável no ciclo do agente ({type(error).__name__}); nova tentativa em {args.poll_seconds}s", file=sys.stderr, flush=True)
-            time.sleep(args.poll_seconds)
+            if task_type=="collect.glassdoor": run_collect_task(claim,args,lost)
+            elif task_type=="enrich.glassdoor": run_enrich_task(claim,args)
+            else: raise RuntimeError(f"tipo de tarefa desconhecido: {task_type}")
+        finally:
+            stop_renew.set(); renewer.join(timeout=2)
+    print(f"Agente ativo; capabilities={','.join(capabilities)}; slots efetivos={effective_slots}",flush=True)
+    with ThreadPoolExecutor(max_workers=effective_slots,thread_name_prefix="sj-agent-slot") as pool:
+      while not stopping:
+        now=time.monotonic()
+        if now-last_heartbeat >= args.heartbeat_seconds:
+            try: heartbeat(); last_heartbeat=now
+            except Exception as error: print(f"Heartbeat indisponível ({type(error).__name__})",file=sys.stderr,flush=True)
+        for future,(claim,lost) in list(active.items()):
+            if future.done():
+                try: future.result()
+                except Exception as error: print(f"Tarefa {claim['task']['id']} falhou ({type(error).__name__})",file=sys.stderr,flush=True)
+                del active[future]
+        for _ in range(effective_slots-len(active)):
+            try:
+                claim=post(f"{base_url}/api/v1/agents/claims/next",args.token)
+                if not claim: break
+                lost=threading.Event(); future=pool.submit(execute_claim,claim); active[future]=(claim,lost)
+            except Exception as error:
+                print(f"Claim indisponível ({type(error).__name__})",file=sys.stderr,flush=True); break
+        time.sleep(args.poll_seconds if not active else min(args.poll_seconds,2))
+      for future in active: future.cancel()
     print("Encerramento solicitado; agente finalizado.", flush=True)
 
 if __name__ == "__main__": main()

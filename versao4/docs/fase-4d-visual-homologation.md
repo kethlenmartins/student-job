@@ -46,3 +46,9 @@ Chrome headless capturou a tela de login com sucesso em `/tmp/student-job-login.
 - O comando global `pnpm` tenta consultar o registry por Corepack em ambiente sem DNS; os binários locais do workspace funcionam.
 - A configuração Playwright existente inicia Vite por `pnpm`, portanto precisa ser ajustada para o binário local ou executada em ambiente com pnpm funcional.
 - A ausência de dados/sessão de homologação impede percorrer telas autenticadas nesta sessão.
+# Atualização: onboarding dos agentes
+
+- T05/T06 agora incluem provisionamento e ações de rotação/revogação no código local.
+- Migration local M8 necessária para renew fenced e credenciais; não aplicada remotamente.
+- Testes sem navegador cobrem a lógica unitária do executor. Screenshots/Playwright de onboarding ainda não foram executados nesta continuação.
+- Não registrar nem capturar token de agente em evidências.

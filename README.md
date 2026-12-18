@@ -11,6 +11,7 @@ Este repositório reúne o material da pesquisa de carreiras em tecnologia no Br
 | [`webscrapping/versao1/`](webscrapping/versao1/) | Primeira implementação, baseada em Selenium. | Legado de 2025; preservado. |
 | [`webscrapping/versao2/`](webscrapping/versao2/) | Segunda implementação, baseada em Playwright. | Implementação atual. |
 | [`webscrapping/versao3/`](webscrapping/versao3/) | Pipeline 2026, dados de apoio e notebooks de análise. | Trabalho atual; pronto para handover. |
+| [`versao4/`](versao4/) | Fundação da plataforma de orquestração, dados e publicação. | Em implementação (M1). |
 
 ## Leitura recomendada para o próximo time
 
