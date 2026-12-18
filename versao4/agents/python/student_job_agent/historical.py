@@ -29,6 +29,7 @@ LEVEL_MAP = {
 }
 REQUIRED = {"Cargo", "area", "tipo", "nivel", "estado", "salario", "IA"}
 VERSION = "historical-scp03-counts-v1"
+SALARY_BANDS = ("|- 2", "2 |- 5", "5 |- 10", "10 |- 30", "30 |-")
 
 
 def known(value: str | None) -> str | None:
@@ -97,9 +98,20 @@ def summarize(stream: BinaryIO, *, research_id: str, name: str, period: str,
     unknown_areas: Counter[str] = Counter()
     population = 0
     cohorts: dict[tuple, dict] = {}
+    salary_cohorts: Counter[tuple] = Counter()
+    salary_status: Counter[str] = Counter()
     for ordinal, raw in enumerate(reader, 1):
         row = normalized_row(raw, snapshot, ordinal)
         population += 1
+        salary = known(raw.get("salario"))
+        if salary in SALARY_BANDS:
+            salary_status["valid"] += 1
+            salary_cohorts[(row["area_id"], row["seniority"], row["title"],
+                            raw.get("IA") if raw.get("IA") in {"0", "1"} else None, salary)] += 1
+        elif salary is None:
+            salary_status["missing"] += 1
+        else:
+            salary_status["invalid"] += 1
         if skill_catalog is not None:
             ia = raw.get("IA")
             if ia not in {"0", "1"}:
@@ -189,6 +201,14 @@ def summarize(stream: BinaryIO, *, research_id: str, name: str, period: str,
                                   "available" if valid else "unavailable",
                                   methodology_version="historical-scp03-mentions-v1"))
         result["skill_catalog"] = skill_catalog
+        records.append(metric(context, "SAL-COV-01", round(salary_status["valid"] / population * 100, 6),
+                              "percent", salary_status["valid"], population,
+                              coverage=salary_status["valid"] / population,
+                              methodology_version="historical-scp03-salary-band-v1"))
+        result["salary"] = {"bands": list(SALARY_BANDS), "valid": salary_status["valid"],
+                            "missing": salary_status["missing"], "invalid": salary_status["invalid"],
+                            "unit": "R$ mil/mês, faixa classificada", "source": "scp_03.csv:salario",
+                            "cohorts": [[*key, count] for key, count in salary_cohorts.items()]}
         position = {column: index for index, column in enumerate(skill_columns)}
         result["cohorts"] = [[item["area_id"], item["seniority"], item["title"], item["ai"], item["count"],
                               [[position[column], count] for column, count in item["skills"].items()],

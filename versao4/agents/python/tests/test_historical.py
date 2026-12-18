@@ -13,8 +13,8 @@ PRODUCT = ROOT / "design/prototype/prototipo/historical-products.json"
 class HistoricalAnalyticsTest(unittest.TestCase):
     def test_skill_flags_invalid_and_missing_column(self):
         base = "Cargo,area,tipo,nivel,estado,salario,IA,sk_python,sk_comunicacao\n"
-        rows = ("Dev,Desenvolvimento de Software,Cargo técnico,Nível Júnior,SP,n/f,1,1,0\n"
-                "Dev,Desenvolvimento de Software,Cargo técnico,Nível Júnior,SP,n/f,0,0,1\n"
+        rows = ("Dev,Desenvolvimento de Software,Cargo técnico,Nível Júnior,SP,2 |- 5,1,1,0\n"
+                "Dev,Desenvolvimento de Software,Cargo técnico,Nível Júnior,SP,invalid,0,0,1\n"
                 "Dev,Desenvolvimento de Software,Cargo técnico,Nível Júnior,SP,n/f,x,invalid,\n")
         catalog = [{"id": "r:" + col, "column": col, "kind": kind, "category": None}
                    for col, kind in (("sk_python", "hard skill"), ("sk_comunicacao", "soft skill"))]
@@ -26,6 +26,8 @@ class HistoricalAnalyticsTest(unittest.TestCase):
         self.assertEqual((python["numerator"], python["denominator"], python["value"]), (1, 2, 50))
         self.assertEqual((ai["numerator"], ai["denominator"], ai["value"]), (1, 2, 50))
         self.assertEqual(python["coverage"], 2 / 3)
+        self.assertEqual((study["salary"]["valid"], study["salary"]["invalid"],
+                          study["salary"]["missing"]), (1, 1, 1))
         self.assertRaises(ValueError, summarize, io.BytesIO((base + rows).encode()),
                           skill_catalog=catalog[:1], **args)
 

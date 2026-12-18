@@ -1,7 +1,11 @@
 """Build small, read-only CDL products from preserved historical Gold CSVs."""
 import argparse
+import csv
+import io
 import json
+import re
 import sys
+from hashlib import sha256
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -11,6 +15,43 @@ sys.path.insert(0, str(ROOT / "versao4/agents/python"))
 
 from student_job_agent.historical import file_sha256, summarize  # noqa: E402
 from build_skill_catalog import build as build_skill_catalog
+
+
+def raw_salary_summary(stream, label: str, digest: str) -> dict:
+    reader = csv.DictReader(io.TextIOWrapper(stream, encoding="utf-8-sig", newline=""))
+    columns = reader.fieldnames or []
+    column = next((item for item in columns if item.casefold() in {"salario", "média salarial"}), None)
+    company_column = next((item for item in columns if item.casefold() == "empresa"), None)
+    companies = set()
+    result = {"source": label, "sha256": digest, "population": 0, "filled": 0,
+              "parseable_brl": 0, "hourly": 0, "yearly": 0, "period_unknown": 0,
+              "company_known": 0, "company_distinct": 0,
+              "has_area": "area" in {item.casefold() for item in columns},
+              "has_seniority": "nivel" in {item.casefold() for item in columns},
+              "join_to_gold": "unproven", "availability": "available" if column else "unavailable"}
+    if not column:
+        return result
+    for row in reader:
+        result["population"] += 1
+        if company_column:
+            company = (row[company_column] or "").strip()
+            if company:
+                result["company_known"] += 1
+                companies.add(company)
+        value = (row[column] or "").strip()
+        if value.casefold() in {"", "nf", "n/f", "n/e", "nan", "none"}:
+            continue
+        result["filled"] += 1
+        if re.search(r"R\$\s*[\d.,]+", value):
+            result["parseable_brl"] += 1
+        if "hora" in value.casefold():
+            result["hourly"] += 1
+        elif "ano" in value.casefold():
+            result["yearly"] += 1
+        else:
+            result["period_unknown"] += 1
+    result["company_distinct"] = len(companies)
+    return result
 
 
 def build(zip_2025: Path, july: Path, november: Path) -> dict:
@@ -48,6 +89,25 @@ def build(zip_2025: Path, july: Path, november: Path) -> dict:
         if actual != expected:
             raise ValueError(f"{research_id}: expected {expected} rows, found {actual}")
         studies[research_id] = product
+    related = {research_id: [] for research_id in studies}
+    with ZipFile(zip_2025) as archive:
+        member = "Códigos Webscrapping/data/scp_01.csv"
+        content = archive.read(member)
+        related["2025"].append(raw_salary_summary(io.BytesIO(content),
+            f"{zip_2025.name}:{member}", sha256(content).hexdigest()))
+    other = {
+        "2026-07": [ROOT / "webscrapping/versao3/data/silver/vagas_unicas.csv"],
+        "2026-11": [november.with_name("scp_01.csv"),
+                    ROOT / "webscrapping/versao3/data/runs/2026-nova/silver/vagas_unicas.csv",
+                    ROOT / "webscrapping/versao3/data/runs/2026-nova/silver/vagas_enriquecidas.csv"],
+    }
+    for research_id, paths in other.items():
+        for path in paths:
+            if path.exists():
+                with path.open("rb") as stream:
+                    related[research_id].append(raw_salary_summary(stream, str(path.relative_to(ROOT)), file_sha256(path)))
+    for research_id, rows in related.items():
+        studies[research_id]["salary"]["related_sources"] = rows
     return {"schema_version": "2", "studies": studies}
 
 
